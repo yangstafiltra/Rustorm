@@ -1022,7 +1022,6 @@ fn details_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<
         return Vec::new();
     }
     let wide = width >= 60;
-    let cells = detail_cells(app, data, colors, wide);
     let mut lines: Vec<Line<'static>> = Vec::new();
     let two_col = width >= 48;
     let gutter = 2;
@@ -1031,6 +1030,11 @@ fn details_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<
     // A shared value column gives the notes a single left edge. On a narrow
     // panel there is no room for it, so values flow naturally instead.
     let value_w = if left_w >= 34 { 8 } else { 0 };
+    // Long notes ("FROM E ... · Bft 2", full moon phases) only fit when the
+    // column is wide. Keep the compact variants otherwise, rather than letting
+    // clip_spans cut a note mid-word.
+    let notes_wide = left_w >= 36;
+    let cells = detail_cells(app, data, colors, notes_wide);
     if two_col {
         let (air, sky) = cells.split_at(5);
         let headers = height >= 11;
