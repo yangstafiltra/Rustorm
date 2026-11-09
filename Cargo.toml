@@ -1,0 +1,27 @@
+[package]
+name = "rustorm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A seven-day weather station for the terminal"
+license = "Apache-2.0"
+authors = ["BlockEffect contributors"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+directories = "5"
+ratatui = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+unicode-width = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

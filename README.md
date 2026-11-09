@@ -1,0 +1,227 @@
+# RUSTORM
+
+A seven-day weather station for the terminal, written in Rust.
+
+RUSTORM is a full-screen TUI: a large current-conditions panel, a stage for
+hour-by-hour charts and a full-page details view, and a seven-day outlook.
+Pressing `i` turns the stage into a standalone numbers sheet that fills the
+whole screen; on the wind-direction stage it flips between the 24-hour
+direction curve and a braille compass.
+It is designed for a 120×40 terminal and remains usable down to 80×24.
+
+Demo data at 120×40:
+
+```
+╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                    Fuzhou, CN  ·  26.07°N 119.30°E ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-09 · 20:32 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
+│             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
+│            /    \        │ │  CURRENT CONDITIONS · MON 09                                                [i] NUMBERS │
+│            \    /        │ │                                                                                         │
+│             `--'         │ │  ▌ AIR & WIND ─────────────────────────────    ▌ SKY & LIGHT ───────────────────────────│
+│                          │ │  ● AQI   54        MODERATE                   ● SUN   06:17 → 17:17                     │
+│   ████      ████ ██      │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
+│   █  █         █ █ █     │ │  ● FEELS 8.6°C     ▼1.0°                      ● UV    0.0       LOW                     │
+│   ████         █ ██      │ │  ● WIND  8 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
+│      █         █         │ │  ● GUSTS 17 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
+│   ████  ██     █         │ │                                                                                         │
+│          CLEAR           │ │  24H TEMP  ▁▁▁▂▂▃▃▄▄▅▅▅▅▆▆▇▇██████████▇▇▆▆▅▅▄▄▄▄▃▃▂▂▁▁▁▁▁  L 8°  H 19°                  │
+│       FEELS 8.6°C        │ │  TODAY  H 18°  L 7°   RAIN 10% · 0.0 mm                                                 │
+│                          │ │  WIND 14 km/h E   UV 4.0 MODERATE                                                       │
+│  H 18°   L 7°   HUM 58%  │ │  NEXT FULL 11-25 00:19                                                                  │
+│       WIND 8 km/h        │ │                                                                                         │
+│                          │ │                                                                                         │
+│  GOOD EVENING  ·  20:32  │ │                                                                                         │
+│                          │ │                                                                                         │
+└──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌ 7-DAY OUTLOOK ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│     TODAY      │     TUE 10     │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │     SUN 15     │
+│     \  /       │       .--.     │       .--.     │       .--.     │       .--.     │     _ _ _ _ _  │      \   /     │
+│    .-. .--.    │    .-(    ).   │    .-(    ).   │    .-(    ).   │    .-(    ).   │      _ _ _ _   │       .-.      │
+│     (  (    )  │  (___(____)__) │  (___(____)__) │  (___(____)__) │  (___(____)__) │     _ _ _ _ _  │    --(   )--   │
+│      `--`--'   │                │    ' ' ' ' '   │      /_/       │    *  *  *  *  │                │       `-'      │
+│ PARTLY CLOUDY  │    OVERCAST    │      RAIN      │  THUNDERSTORM  │      SNOW      │      FOG       │     CLEAR      │
+│    HIGH 18°    │    HIGH 14°    │    HIGH 19°    │    HIGH 13°    │    HIGH 8°     │    HIGH 13°    │    HIGH 15°    │
+│     LOW 7°     │     LOW 7°     │     LOW 7°     │     LOW 6°     │     LOW 3°     │     LOW 4°     │     LOW 5°     │
+│    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │
+│    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │
+│ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
+└━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+ [q] quit  [r] refresh  [c] city  [m] board  [s] settings  [l] EN/中  [Tab] slide  [i] NUMBERS  [p] present  [?] help
+```
+
+## Features
+
+- Current temperature, feels-like, humidity, pressure trend, visibility, UV,
+  gusts, Beaufort force, and an artistic wind compass whose needle sweeps from
+  north to the wind direction at startup, leaving a dotted wake as it turns.
+- Seven equal-width daily cards with ASCII/Unicode weather art, high, low,
+  humidity, and wind as four labelled rows. The selected card gets an animated
+  icon and a marker that slides along the panel border.
+- Twelve stages: `DETAILS`, `TEMP`, `RAIN`, `WIND`, `DIR`, `MOON`, `SUN`,
+  `AIR`, `UV`, `VIS`, `PRESS`, and `WEEK`. `DETAILS` is the default page: two
+  labelled columns group AQI, PM2.5, feels-like, wind and gusts beside sun,
+  moon, UV, visibility and pressure, followed by a 24-hour temperature
+  sparkline and a compact day summary. `WEEK` is a seven-day mean-temperature
+  curve with high/low guides and a per-day cursor.
+- Every stage has a second page toggled with `i` or `v`. It is standalone and
+  full-screen, not a table under the chart: the header, the NOW column, and the
+  outlook give way to one wide sheet. `DIR` turns this page into a `COMPASS`
+  with a braille rose, the cursor-hour bearing, and an hours-by-direction
+  histogram; other stages show a `DATA` table. Tall panels
+  show all 24 hours in one column with a day-summary line; short panels split
+  the day into `00–11` and `12–23` blocks so every hour stays visible. Moon
+  data becomes a whole-month calendar with rise/set times, and the week view
+  lists max, min, mean, range, and the weekly average.
+- Every hourly row carries a three-cell ASCII sky tag, so each sampled hour
+  says what the weather is doing, not only how warm it gets.
+- Smooth hour charts drawn as Catmull-Rom curves converted to cubic Béziers and
+  rasterized to braille. A time cursor keeps the chart, readout, and compass in
+  sync. UV, visibility, and pressure each get their own curve and axis range.
+- A braille lunar disc with a 2×4 dot grid, Lambertian shading, earthshine,
+  limb darkening, and shallow maria. `--ascii` falls back to `. : + #`. The
+  moon page also shows moonrise, moonset, next full moon, Earth distance, a
+  phase dial, and a full-month calendar. `[` / `]` step the selected day on
+  day-based pages instead of moving an hourly cursor.
+- Wind is two first-class views: 24-hour speed/gust curves with Beaufort
+  force, and a separate `DIR` stage whose 24-hour direction curve wraps cleanly
+  across north. `i` switches that stage to a braille compass with a sweeping
+  needle, cardinal labels, and an hours-by-direction histogram.
+- Animated weather art: four-phase clear/cloud/fog loops, the NOW icon ticking
+  continuously, and the selected seven-day icon animating in place.
+- Presentation mode with timed stage changes and an auto-advance loop that
+  skips `DETAILS`. The footer becomes a show HUD: `▶ PRESENT`, a progress bar
+  that fills with each slide's timer, and `[p] STOP`. Stage switches animate
+  only the curve; city switches use a dashboard-wide sweep.
+- Runtime language switch between English and Simplified Chinese.
+- Multiple cities with independent time zones, a city board, city search, and
+  IP-based geolocation.
+- Configurable weather and air-quality providers, units, refresh interval, and
+  presentation speed; animations can be toggled.
+- Cached data per city/provider. If a refresh fails, the last snapshot stays on
+  screen and is marked stale.
+- Plain ASCII mode for terminals or fonts without box-drawing/braille glyphs.
+
+## Install and run
+
+Rust 1.88 or newer is required (the crate uses the 2024 edition and let-chains).
+
+```sh
+cargo build --release
+./target/release/rustorm
+```
+
+For a first run without network access:
+
+```sh
+./target/release/rustorm --demo
+```
+
+Recommended terminal size is 120×40. 80×24 is supported, and the NOW column
+narrows below 94 columns wide. Resize at any time; the UI reflows.
+
+### Command-line options
+
+```text
+--city <CITY>          Start with a city (geocoded if not already saved)
+--demo                 Use deterministic offline data
+--ascii                Replace decorative glyphs with plain ASCII
+--units <UNITS>        metric | imperial
+--lang <LANG>          en | zh
+--no-anim              Disable animations
+--provider <PROVIDER>  open-meteo | met-no | demo
+```
+
+`--city` is saved to the config. The other switches (`--demo`, `--units`,
+`--lang`, `--provider`, `--ascii`, `--no-anim`) apply to the current run only,
+so a one-off experiment cannot change your defaults; use the in-app settings to
+make a change permanent. Demo data is never persisted as the provider, so a
+`--demo` run cannot make later launches fake.
+
+If a fetch fails and no cached snapshot exists, the header shows `OFFLINE`, the
+panels show the reason and `[r] RETRY`, and the last good snapshot stays on
+screen when one is available.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `q` / `Esc` / `Ctrl-C` | Quit |
+| `r` | Refresh all cities |
+| `c` | City search |
+| `m` | City board |
+| `,` / `.` | Previous / next saved city |
+| `1`–`9` | Jump to a stage (`DETAILS` … `UV`) |
+| `Alt+1`–`Alt+7` | Jump to a saved city |
+| `g` | Geolocate by IP |
+| `s` | Settings |
+| `l` | Toggle English / 中文 |
+| `u` | Toggle metric / imperial |
+| `P` | Cycle weather provider |
+| `Tab` / `Shift-Tab` | Next / previous stage (reaches `VIS`, `PRESS`, `WEEK`) |
+| `←` / `→` | Previous / next day |
+| `[` / `]` | Move the hour cursor; step the day on `DETAILS`, `MOON`, and `WEEK` |
+| `n` | Back to now |
+| `i` / `v` | Toggle the full-screen curve / data page; on `DIR`, curve / compass |
+| `p` | Presentation mode |
+| `a` | Toggle animations |
+| `d` | Switch to demo data |
+| `?` | Help |
+| `Ctrl-C` | Quit from anywhere |
+
+In overlays: `↑`/`↓` select, `Enter` confirm, `Esc` close.
+
+## Data and providers
+
+| Source | Used for | Credit |
+| --- | --- | --- |
+| [Open-Meteo](https://open-meteo.com/) | Forecast, air quality, geocoding | CC BY 4.0 |
+| [MET Norway](https://api.met.no/) | Forecast | CC BY 4.0 |
+| [ipwho.is](https://ipwho.is/) | Optional IP geolocation | Free API |
+| Demo | Offline deterministic data | Generated locally |
+
+The default forecast provider is Open-Meteo; the air-quality provider can be
+set to Open-Meteo or turned off independently. AQI is shown on the US EPA
+scale. Model values can differ from local agency bulletins.
+
+RUSTORM sends only the selected city coordinates (or your IP, when you press
+`g`) to these services. It has no telemetry and no account system.
+
+## Configuration and cache
+
+Paths follow the platform config/cache directories:
+
+- Linux: `~/.config/rustorm/config.toml`, `~/.cache/rustorm/`
+- macOS: `~/Library/Application Support/rustorm/`, `~/Library/Caches/rustorm/`
+- Windows: `%APPDATA%\rustorm\`, `%LOCALAPPDATA%\rustorm\cache\`
+
+The config is TOML. Cached snapshots are JSON keyed by city slug and provider.
+Delete the cache directory to force a cold start.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy -- -D warnings
+cargo test
+```
+
+A hidden headless renderer is useful for layout checks:
+
+```sh
+cargo run --quiet -- --demo --dump --stage temp --width 120 --height 40
+cargo run --quiet -- --demo --dump --stage week --view numbers --width 120 --height 40
+cargo run --quiet -- --demo --dump --stage moon --width 80 --height 24 --lang zh
+cargo run --quiet -- --demo --dump --stage dir --view numbers --width 120 --height 40
+cargo run --quiet -- --demo --dump --stage press --view numbers --width 120 --height 40
+cargo run --quiet -- --demo --dump --overlay help --width 80 --height 24
+cargo run --quiet -- --demo --dump --day 3 --reveal 0.5 --width 120 --height 40
+```
+
+## License
+
+Apache-2.0. Copyright BlockEffect contributors. See [LICENSE](LICENSE).
