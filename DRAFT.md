@@ -10,32 +10,32 @@
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                    Fuzhou, CN  ·  26.06°N 119.31°E ║
-║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-08 · 13:11 +08:00                    PARTLY CLOUDY  ·  ◈ DEMO  ·  EN  ·  Demo ║
+║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                    Fuzhou, CN  ·  26.07°N 119.30°E ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-09 · 21:15 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
-│          \  /            │ │  [DETAILS]  TEMP   RAIN   WIND   MOON   SUN   AIR   UV   VIS   PRESS   WEEK             │
-│         .-. .--.         │ │  CURRENT CONDITIONS · SUN 08                                                [i] NUMBERS │
-│          (  (    )       │ │                                                                                         │
-│           `--`--'        │ │  AQI   49  GOOD                               PM2.5 14 µg/m³  PM10 21                   │
-│                          │ │  FEELS 18.6°C  ▲0.3°                          WIND  19 km/h  FROM E ← · Bft 3           │
-│    █ ████      ████ ██   │ │  GUSTS 28 km/h  Bft 3                         VIS   28.0 km                             │
-│    █ █  █         █ █ █  │ │  PRESS 1018 hPa  → STEADY                     UV    2.7  UV LOW                         │
-│    █ ████      ████ ██   │ │  SUN   06:16 → 17:18                          MOON  WANING CRESCENT 3%                  │
-│    █ █  █         █      │ │                                                                                         │
-│    █ ████  ██  ████      │ │                  .- N -.          TODAY · H 18° · L 7°                                  │
-│      PARTLY CLOUDY       │ │               NW    │    NE       RAIN 10% · 0.0 mm                                     │
-│       FEELS 18.6°C       │ │              W ←────●───── E      WIND 14 km/h · E                                      │
-│                          │ │               SW    │    SE       UV 4.0 · UV MODERATE                                  │
-│  H 18°   L 7°   HUM 58%  │ │                  '- S -'          NEXT FULL 11-25 00:19                                 │
-│       WIND 19 km/h       │ │                                                                                         │
+│             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
+│            /    \        │ │  CURRENT CONDITIONS · MON 09                                                [i] NUMBERS │
+│            \    /        │ │                                                                                         │
+│             `--'         │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
+│                          │ │  ● AQI   55        MODERATE                   ● SUN   06:17 → 17:17                     │
+│   ████      ████ ██      │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
+│   █  █      █  █ █ █     │ │  ● FEELS 7.4°C     ▼1.4°                      ● UV    0.0       LOW                     │
+│   ████      ████ ██      │ │  ● WIND  9 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
+│   █  █      █  █         │ │  ● GUSTS 18 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
+│   ████  ██  ████         │ │                                                                                         │
+│          CLEAR           │ │  ▌ READOUT · TEMP ────────────────────────────────────────────────────────── 1/11  15s  │
+│       FEELS 7.4°C        │ │  ● 21:15  8.8°C  FEELS 7.4°C  WIND E 9 km/h                                             │
+│                          │ │  AVG 13.6°C · HIGH 17.5°C · LOW 6.5°C · HUM 58%                                         │
+│  H 18°   L 7°   HUM 58%  │ │                                                                                         │
+│       WIND 9 km/h        │ │                                                                                         │
 │                          │ │                                                                                         │
-│ GOOD AFTERNOON  ·  13:11 │ │                                                                                         │
+│  GOOD EVENING  ·  21:15  │ │                                                                                         │
 │                          │ │                                                                                         │
 └──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌ 7-DAY OUTLOOK ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│     TODAY      │     MON 09     │     TUE 10     │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │
+│     TODAY      │     TUE 10     │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │     SUN 15     │
 │     \  /       │       .--.     │       .--.     │       .--.     │       .--.     │     _ _ _ _ _  │      \   /     │
 │    .-. .--.    │    .-(    ).   │    .-(    ).   │    .-(    ).   │    .-(    ).   │      _ _ _ _   │       .-.      │
 │     (  (    )  │  (___(____)__) │  (___(____)__) │  (___(____)__) │  (___(____)__) │     _ _ _ _ _  │    --(   )--   │
@@ -70,7 +70,7 @@ FOOTER   1 行   快捷键 · 数据源 · 时钟
 |---|---|
 | ≥ 112×36 | 完整版：NOW / STAGE 两栏，13 行七日展望；`DETAILS` 页在舞台内铺满宽度 |
 | 94×22–111×35 | 紧凑两栏：NOW 22 列、STAGE 自适应；七日展望收为 6 行 |
-| 80×22–93×35 | NOW + STAGE 两栏；`DETAILS` 页用两列指标网格 + 当日摘要；七日展望仍为紧凑表 |
+| 80×22–93×35 | NOW + STAGE 两栏；`DETAILS` 页用两列指标网格 + 轮播读数；七日展望仍为紧凑表 |
 | < 80×22 | 居中提示 `RESIZE TO 80×24`，后台继续刷新 |
 
 所有面板都做宽度裁剪、手动换行和 `unicode-width` 计算；任何尺寸不 panic。
@@ -97,7 +97,7 @@ FOOTER   1 行   快捷键 · 数据源 · 时钟
 | 罗盘 | `DIR` 第二页为盲文罗盘（2×4 点阵、16 刻度、N/E/S/W、指针扫掠）；`DETAILS` 与日卡保留 8 向箭头 |
 | 分时内容 | 根据城市本地时间切换问候、日/夜图标；`DETAILS` 是默认汇总页，数字视图仍按天气解析到 MOON / RAIN / AIR / TEMP |
 | 多城市 | 配置城市列表；`,`/`.` 循环；`m` 打开 City Board 同时看多城；`g` 通过 IP 定位添加“我的位置” |
-| Tab 舞台 | `DETAILS / TEMP / RAIN / WIND / DIR / MOON / SUN / AIR / UV / VIS / PRESS / WEEK`；数字键 1–9 直达 `DETAILS`–`UV`，Tab 下一个，Shift+Tab 上一个 |
+| Tab 舞台 | `DETAILS / TEMP / RAIN / WIND / DIR / MOON / SUN / AIR / UV / VIS / PRESS / WEEK`；`1–9 / 0` 直达前十张，`Shift+1–9 / 0` 指向第 11–20 张，`,` / `.` 左右切页，Tab 下一个，Ctrl+Tab 上一个 |
 | 数字视图 | `i` / `v` 把舞台切成独立的全屏数字页；每个舞台单独记住视图；24 小时全部可见；逐小时行带天气标签 |
 | Bézier 曲线 | Catmull-Rom 转 cubic Bézier，采样后栅格化到 braille 2×4 点阵 |
 | PPT 感 | 舞台切换只让曲线增长；城市切换整屏扫过；图标循环、罗盘启动、七日选中下划线滑动、演示自动翻页 |
@@ -112,7 +112,8 @@ FOOTER   1 行   快捷键 · 数据源 · 时钟
 
 | Tab | 主图 | 读数和辅助 |
 |---|---|---|
-| `DETAILS` | 全宽当前详情页：左栏 `AIR & WIND`（AQI/PM2.5/体感/风/阵风），右栏 `SKY & LIGHT`（日出日落/月相/UV/能见度/气压）+ 24h 温度 sparkline + 当日摘要 | 默认舞台；数值列对齐，数字视图解析到最相关的小时表 |
+| `DETAILS` | 全宽当前详情页：左栏 `AIR & WIND`（AQI/PM2.5/体感/风/阵风），右栏 `SKY & LIGHT`（日出日落/月相/UV/能见度/气压）+ 指标轮播读数 | 默认舞台；数值列对齐，数字视图解析到最相关的小时表 |
+| `READOUT` | 详情页底部按 Tab 顺序轮播各指标数字（TEMP→RAIN→…→WEEK），默认 15 秒，可在 Settings 调整 | 显示当前读数 + 当日统计；带页码与倒计时 |
 | `TEMP` | 24h 温度实线 + 体感虚线 | 游标温度、体感、风 |
 | `RAIN` | 24h 降水概率面积 + 降水量 | 概率、mm、云量 |
 | `WIND` | 24h 风速曲线 + 阵风虚线 | Bft、阵风、逐小时风向表 |
@@ -126,6 +127,8 @@ FOOTER   1 行   快捷键 · 数据源 · 时钟
 | `WEEK` | 7 日均温曲线 + 高低温虚线导轨 | 选中日均温、最高、最低、日较差、周平均 |
 
 **数字视图**：`i` / `v` 把当前舞台整体换成一张独立的全屏页：保留顶栏和快捷键提示，隐藏 NOW 栏与七日展望，把整块正文让给一张全宽数据表。每张舞台独立记忆 `CURVE` / `NUMBERS`；`DIR` 的第二页标题变为 `COMPASS`，显示盲文罗盘、游标小时来风、风速/阵风、主导风向、峰值小时和各向小时数直方图。`DETAILS` 的数字页按当前天气解析到最相关的小时表（夜间 MOON、雨天 RAIN、污染 AIR，否则 TEMP）。高面板用单列 24 行小时表，并在表下给出一行当日摘要；80×24 等矮面板把 24 小时拆成 `00–11` / `12–23` 两栏，保证每个小时都可见；窄栏放不下单位时，单位改由页目标题提示。逐小时行包含 `TIME · WEATHER · 数值列`，天气列用三格 ASCII 标签（昼晴 `\O/`、夜晴 `*`），条件名在窄栏中主动让位。`MOON` 显示整月月历、月升月落和未来七天；`WEEK` 显示每日 `MAX/MIN/AVG/RANGE` 与周平均。月面在 Unicode 模式下用盲文 2×4 点阵，ASCII 模式退化为 `. : + #`。
+
+**详情读数**：`DETAILS` 两列指标下方不再重复 24h 温度 sparkline，改为一条按舞台顺序滚动的数字读数。默认 15 秒换一个指标，标题行显示 `READOUT · 指标 · 序号/总数 · 倒计时`，正文复用该舞台的游标读数和当日统计；`Settings` 中可改为 5/10/15/30/60/120 秒。
 
 **Bézier 管线**：
 
@@ -161,6 +164,7 @@ provider = "open-meteo"
 air_provider = "open-meteo"
 animations = true
 refresh_minutes = 10
+details_rotate_secs = 15
 
 [[cities]]
 name = "Beijing"
@@ -178,7 +182,7 @@ timezone = "Asia/Shanghai"
 ```
 
 - 启动时读取配置；空配置写入北京、上海、广州、成都四个默认城市。
-- `,` / `.` 切换 active 城市；切换时若缓存缺失立即拉取。
+- `Alt+,` / `Alt+.` 切换 active 城市；切换时若缓存缺失立即拉取。
 - `m` 打开 **CITY BOARD**：每城一行，显示天气图标、温度/体感、风、AQI、本地时间；`↑/↓` 选择，Enter 切换。
 - `g` 调用 IP 定位（`ipwho.is`，无 key），成功后把 `MY LOCATION` 加到城市列表并切过去；失败给出可读错误。
 - 每个城市一个 fetch 线程并发请求（同城 forecast + AQ 再用 `thread::scope` 并行），结果通过 `mpsc` 回主线程；UI 永不阻塞。
@@ -254,6 +258,7 @@ SETTINGS
   Air quality         Open-Meteo / Off
   Animations          On / Off
   Presentation speed  4s / 8s / 12s
+  Details rotation    5 / 10 / 15 / 30 / 60 / 120 s
   Refresh interval    5 / 10 / 30 min
   ASCII mode          On / Off
   Manage cities…      → City Board
@@ -298,13 +303,14 @@ SETTINGS
 | `r` | 刷新当前城市 + 城市板 |
 | `c` | 城市搜索（Open-Meteo geocoding，输入 → 5 条结果 → Enter） |
 | `m` | City Board |
-| `,` / `.` | 上一城 / 下一城 |
+| `,` / `.` | 上一页 / 下一页舞台 |
+| `Alt+,` / `Alt+.` | 上一城 / 下一城 |
 | `g` | IP 定位并添加“我的位置” |
 | `s` | Settings |
 | `l` | EN / 简体中文 |
 | `u` | Metric / Imperial |
 | `P` | 循环 weather provider |
-| `Tab` / `Shift+Tab` | 下一张 / 上一张舞台 |
+| `Tab` / `Ctrl+Tab` | 下一张 / 上一张舞台（Shift+Tab 也向后） |
 | `p` | 演示模式（自动翻页） |
 | `←/→` | 选择日期 |
 | `[` / `]` | 时间游标 ±1h；`DETAILS` / `MOON` / `WEEK` 上改选日期 |
@@ -312,7 +318,8 @@ SETTINGS
 | `a` | 动画开关 |
 | `d` | Demo 数据 |
 | `?` | 帮助 |
-| `1..9` | 直接切舞台（`DETAILS` … `UV`；`VIS` / `PRESS` / `WEEK` 用 Tab） |
+| `1..9` / `0` | 直接切前十个舞台（`DETAILS` … `VIS`） |
+| `Shift+1..9` / `Shift+0` | 第 11–20 个舞台（`PRESS`、`WEEK`） |
 | `Alt+1..7` | 直接切已保存城市 |
 | `i` / `v` | 当前舞台曲线 / 全屏数据页切换（按舞台记忆；`DIR` 为曲线 / 罗盘） |
 
@@ -361,6 +368,8 @@ Rustorm/
 - [x] 7 天每天有图标、天气、最高/最低、风、AQI、月相
 - [x] 体感、AQI、风力、独立风向页、盲文罗盘、能见度、气压、月相、日出日落全部可见
 - [x] `Tab` 十二个舞台都能渲染；风向曲线跨北接缝正确；盲文罗盘可切换；七日卡片等宽铺满
+- [x] `1–9 / 0` 与 `Shift+1–9 / 0` 覆盖两排舞台；`,` / `.`、Tab / Ctrl+Tab 双向切页
+- [x] DETAILS 底部 15 秒轮播各指标数字，间隔可在 Settings 调整
 - [x] `l` 中英切换即时生效；设置、帮助、错误均有翻译
 - [x] Open-Meteo / MET Norway / Demo 可切换；AQ 可关闭
 - [x] 多城市循环、City Board、IP 定位可用；城市名不破版

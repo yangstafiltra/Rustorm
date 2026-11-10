@@ -41,6 +41,21 @@ impl Stage {
         Stage::Week,
     ];
 
+    /// Metrics cycled by the readout at the bottom of `DETAILS`, in tab order.
+    pub const READOUT: [Stage; 11] = [
+        Stage::Temp,
+        Stage::Rain,
+        Stage::Wind,
+        Stage::Dir,
+        Stage::Moon,
+        Stage::Sun,
+        Stage::Air,
+        Stage::Uv,
+        Stage::Vis,
+        Stage::Press,
+        Stage::Week,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Stage::Details => "DETAILS",
@@ -268,6 +283,18 @@ impl App {
         } else {
             format!("{:02}:00", self.cursor_hour)
         }
+    }
+
+    /// Which metric the details readout is showing. The cycle starts when the
+    /// page is entered (or when the interval changes) and walks the tab order.
+    pub fn details_readout_index(&self) -> usize {
+        let period = self.config.details_rotate_secs.max(1);
+        let elapsed = self.stage_changed.elapsed().as_secs();
+        (elapsed / period) as usize % Stage::READOUT.len()
+    }
+
+    pub fn details_readout_stage(&self) -> Stage {
+        Stage::READOUT[self.details_readout_index()]
     }
 
     /// How long the chart grows in after a stage change.
@@ -559,8 +586,23 @@ impl App {
                 let _ = self.config.save();
                 self.provider_changed();
             }
+            KeyCode::Tab if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.set_stage(self.stage.prev())
+            }
             KeyCode::Tab => self.set_stage(self.stage.next()),
             KeyCode::BackTab => self.set_stage(self.stage.prev()),
+            KeyCode::Char(',') if key.modifiers.contains(KeyModifiers::ALT) => {
+                self.config.next_city(-1);
+                let _ = self.config.save();
+                self.after_city_change();
+            }
+            KeyCode::Char('.') if key.modifiers.contains(KeyModifiers::ALT) => {
+                self.config.next_city(1);
+                let _ = self.config.save();
+                self.after_city_change();
+            }
+            KeyCode::Char(',') => self.set_stage(self.stage.prev()),
+            KeyCode::Char('.') => self.set_stage(self.stage.next()),
             KeyCode::Char('p') => {
                 self.presentation = !self.presentation;
                 self.present_started = Instant::now();
@@ -600,21 +642,10 @@ impl App {
                 self.provider_changed();
             }
             KeyCode::Char('g') => self.start_geo(),
-            KeyCode::Char(',') => {
-                self.config.next_city(-1);
-                let _ = self.config.save();
-                self.after_city_change();
-            }
-            KeyCode::Char('.') => {
-                self.config.next_city(1);
-                let _ = self.config.save();
-                self.after_city_change();
-            }
             KeyCode::Char('?') => self.overlay = Overlay::Help,
-            KeyCode::Char(c) if c.is_ascii_digit() && c != '0' => {
-                let idx = c.to_digit(10).unwrap_or(1) as usize - 1;
-                if let Some(stage) = Stage::ALL.get(idx) {
-                    self.set_stage(*stage);
+            KeyCode::Char(c) => {
+                if let Some(stage) = stage_for_digit(c, key.modifiers) {
+                    self.set_stage(stage);
                 }
             }
             _ => {}
@@ -939,7 +970,7 @@ impl App {
         match key.code {
             KeyCode::Esc | KeyCode::Char('s') => self.overlay = Overlay::None,
             KeyCode::Up => self.settings_sel = self.settings_sel.saturating_sub(1),
-            KeyCode::Down => self.settings_sel = (self.settings_sel + 1).min(8),
+            KeyCode::Down => self.settings_sel = (self.settings_sel + 1).min(9),
             KeyCode::Left => self.modify_setting(-1),
             KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => self.modify_setting(1),
             _ => {}
@@ -992,6 +1023,18 @@ impl App {
                 let _ = self.config.save();
             }
             6 => {
+                self.config.details_rotate_secs = match self.config.details_rotate_secs {
+                    n if n < 8 => 10,
+                    n if n < 12 => 15,
+                    n if n < 20 => 30,
+                    n if n < 45 => 60,
+                    n if n < 90 => 120,
+                    _ => 5,
+                };
+                self.stage_changed = Instant::now();
+                let _ = self.config.save();
+            }
+            7 => {
                 self.config.refresh_minutes = match self.config.refresh_minutes {
                     n if n < 8 => 10,
                     n if n < 20 => 30,
@@ -999,7 +1042,7 @@ impl App {
                 };
                 let _ = self.config.save();
             }
-            7 => {
+            8 => {
                 self.config.ascii = !self.config.ascii;
                 let _ = self.config.save();
             }
@@ -1027,6 +1070,37 @@ fn presentation_next(stage: Stage) -> Stage {
         Stage::Vis => Stage::Press,
         Stage::Press => Stage::Week,
     }
+}
+
+/// Number-row shortcut: `1`–`9`, `0` pick the first ten tabs, and their
+/// shifted forms pick the next ten. Terminals disagree about whether Shift+1
+/// arrives as `1` with SHIFT or as `!`, so accept both spellings.
+fn stage_for_digit(c: char, modifiers: KeyModifiers) -> Option<Stage> {
+    let shifted = modifiers.contains(KeyModifiers::SHIFT);
+    let slot = match c {
+        '0'..='9' => {
+            let digit = c as usize - '0' as usize;
+            if shifted {
+                if digit == 0 { 19 } else { 9 + digit }
+            } else if digit == 0 {
+                9
+            } else {
+                digit - 1
+            }
+        }
+        '!' => 10,
+        '@' => 11,
+        '#' => 12,
+        '$' => 13,
+        '%' => 14,
+        '^' => 15,
+        '&' => 16,
+        '*' => 17,
+        '(' => 18,
+        ')' => 19,
+        _ => return None,
+    };
+    Stage::ALL.get(slot).copied()
 }
 
 fn ease_out(x: f32) -> f32 {
@@ -1117,6 +1191,62 @@ mod tests {
         app.on_key(key(']'));
         assert_eq!(app.selected_day, 0);
         assert_eq!(app.cursor_hour, (now + 1) % 24);
+    }
+
+    #[test]
+    fn number_row_covers_two_banks_of_tabs() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        let key = |c: char, modifiers| KeyEvent::new(KeyCode::Char(c), modifiers);
+        app.on_key(key('0', KeyModifiers::NONE));
+        assert_eq!(app.stage, Stage::Vis);
+        app.on_key(key('9', KeyModifiers::NONE));
+        assert_eq!(app.stage, Stage::Uv);
+        app.on_key(key('1', KeyModifiers::SHIFT));
+        assert_eq!(app.stage, Stage::Press);
+        app.on_key(key('2', KeyModifiers::SHIFT));
+        assert_eq!(app.stage, Stage::Week);
+        // Many terminals deliver Shift+1 as the punctuation the layout puts
+        // there, without a separate SHIFT flag. Treat it the same way.
+        app.on_key(key('!', KeyModifiers::NONE));
+        assert_eq!(app.stage, Stage::Press);
+    }
+
+    #[test]
+    fn punctuation_and_tab_step_stages_both_ways() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        let key = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        app.on_key(key(','));
+        assert_eq!(app.stage, Stage::Week);
+        app.on_key(key('.'));
+        assert_eq!(app.stage, Stage::Details);
+        app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(app.stage, Stage::Temp);
+        app.on_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::CONTROL));
+        assert_eq!(app.stage, Stage::Details);
+        app.on_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+        assert_eq!(app.stage, Stage::Week);
+    }
+
+    #[test]
+    fn details_readout_walks_the_tab_order() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.config.details_rotate_secs = 15;
+        for (index, stage) in Stage::READOUT.iter().enumerate() {
+            app.stage_changed = Instant::now() - Duration::from_secs(index as u64 * 15 + 1);
+            assert_eq!(app.details_readout_index(), index);
+            assert_eq!(app.details_readout_stage(), *stage);
+        }
+        app.stage_changed = Instant::now() - Duration::from_secs(15 * 11 + 1);
+        assert_eq!(app.details_readout_index(), 0);
     }
 
     #[test]

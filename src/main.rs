@@ -79,6 +79,9 @@ struct Args {
     /// Select a forecast day in dump mode (0 = today)
     #[arg(long, hide = true)]
     day: Option<usize>,
+    /// Force a details readout metric in dump mode (0-based)
+    #[arg(long, hide = true)]
+    readout: Option<usize>,
     /// Use the dashboard-wide wipe in dump mode
     #[arg(long, hide = true)]
     wipe_full: bool,
@@ -155,6 +158,7 @@ fn main() -> Result<()> {
                 wipe_full: args.wipe_full,
                 day: args.day,
                 view: args.view,
+                readout: args.readout,
             },
         );
     }
@@ -209,6 +213,7 @@ struct DumpOptions {
     wipe_full: bool,
     day: Option<usize>,
     view: Option<String>,
+    readout: Option<usize>,
 }
 
 fn dump_frame(config: &Config, opts: DumpOptions) -> Result<()> {
@@ -247,6 +252,11 @@ fn dump_frame(config: &Config, opts: DumpOptions) -> Result<()> {
             _ => app::Stage::Details,
         };
         app.set_stage(stage);
+    }
+    if let Some(readout) = opts.readout {
+        let period = app.config.details_rotate_secs.max(1);
+        app.stage_changed =
+            std::time::Instant::now() - Duration::from_secs(period * readout as u64 + 1);
     }
     if let Some(view) = opts.view.as_deref()
         && view.eq_ignore_ascii_case("numbers")

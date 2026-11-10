@@ -26,6 +26,8 @@ pub struct Config {
     pub refresh_minutes: u64,
     #[serde(default = "default_presentation")]
     pub presentation_secs: u64,
+    #[serde(default = "default_details_rotation")]
+    pub details_rotate_secs: u64,
     #[serde(default)]
     pub ascii: bool,
     #[serde(default = "default_cities")]
@@ -42,6 +44,10 @@ fn default_refresh() -> u64 {
 
 fn default_presentation() -> u64 {
     8
+}
+
+fn default_details_rotation() -> u64 {
+    15
 }
 
 fn default_cities() -> Vec<City> {
@@ -64,6 +70,7 @@ impl Default for Config {
             animations: true,
             refresh_minutes: 10,
             presentation_secs: 8,
+            details_rotate_secs: 15,
             ascii: false,
             cities: default_cities(),
         }
@@ -94,6 +101,7 @@ impl Config {
         cfg.active = cfg.active.min(cfg.cities.len().saturating_sub(1));
         cfg.refresh_minutes = cfg.refresh_minutes.clamp(1, 120);
         cfg.presentation_secs = cfg.presentation_secs.clamp(2, 60);
+        cfg.details_rotate_secs = cfg.details_rotate_secs.clamp(3, 300);
         if may_save {
             let _ = cfg.save();
         }
@@ -229,6 +237,7 @@ mod tests {
         assert_eq!(cfg.air_provider, AirProvider::OpenMeteo);
         assert_eq!(cfg.lang, Lang::En);
         assert_eq!(cfg.units, Units::Metric);
+        assert_eq!(cfg.details_rotate_secs, 15);
         assert!(cfg.animations);
     }
 

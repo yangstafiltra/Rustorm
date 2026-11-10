@@ -14,26 +14,26 @@ Demo data at 120×40:
 ```
 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                    Fuzhou, CN  ·  26.07°N 119.30°E ║
-║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-09 · 20:32 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-09 · 21:15 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
 │             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
 │            /    \        │ │  CURRENT CONDITIONS · MON 09                                                [i] NUMBERS │
 │            \    /        │ │                                                                                         │
-│             `--'         │ │  ▌ AIR & WIND ─────────────────────────────    ▌ SKY & LIGHT ───────────────────────────│
-│                          │ │  ● AQI   54        MODERATE                   ● SUN   06:17 → 17:17                     │
+│             `--'         │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
+│                          │ │  ● AQI   55        MODERATE                   ● SUN   06:17 → 17:17                     │
 │   ████      ████ ██      │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
-│   █  █         █ █ █     │ │  ● FEELS 8.6°C     ▼1.0°                      ● UV    0.0       LOW                     │
-│   ████         █ ██      │ │  ● WIND  8 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
-│      █         █         │ │  ● GUSTS 17 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
-│   ████  ██     █         │ │                                                                                         │
-│          CLEAR           │ │  24H TEMP  ▁▁▁▂▂▃▃▄▄▅▅▅▅▆▆▇▇██████████▇▇▆▆▅▅▄▄▄▄▃▃▂▂▁▁▁▁▁  L 8°  H 19°                  │
-│       FEELS 8.6°C        │ │  TODAY  H 18°  L 7°   RAIN 10% · 0.0 mm                                                 │
-│                          │ │  WIND 14 km/h E   UV 4.0 MODERATE                                                       │
-│  H 18°   L 7°   HUM 58%  │ │  NEXT FULL 11-25 00:19                                                                  │
-│       WIND 8 km/h        │ │                                                                                         │
+│   █  █      █  █ █ █     │ │  ● FEELS 7.4°C     ▼1.4°                      ● UV    0.0       LOW                     │
+│   ████      ████ ██      │ │  ● WIND  9 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
+│   █  █      █  █         │ │  ● GUSTS 18 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
+│   ████  ██  ████         │ │                                                                                         │
+│          CLEAR           │ │  ▌ READOUT · TEMP ────────────────────────────────────────────────────────── 1/11  15s  │
+│       FEELS 7.4°C        │ │  ● 21:15  8.8°C  FEELS 7.4°C  WIND E 9 km/h                                             │
+│                          │ │  AVG 13.6°C · HIGH 17.5°C · LOW 6.5°C · HUM 58%                                         │
+│  H 18°   L 7°   HUM 58%  │ │                                                                                         │
+│       WIND 9 km/h        │ │                                                                                         │
 │                          │ │                                                                                         │
-│  GOOD EVENING  ·  20:32  │ │                                                                                         │
+│  GOOD EVENING  ·  21:15  │ │                                                                                         │
 │                          │ │                                                                                         │
 └──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
 
@@ -65,9 +65,10 @@ Demo data at 120×40:
 - Twelve stages: `DETAILS`, `TEMP`, `RAIN`, `WIND`, `DIR`, `MOON`, `SUN`,
   `AIR`, `UV`, `VIS`, `PRESS`, and `WEEK`. `DETAILS` is the default page: two
   labelled columns group AQI, PM2.5, feels-like, wind and gusts beside sun,
-  moon, UV, visibility and pressure, followed by a 24-hour temperature
-  sparkline and a compact day summary. `WEEK` is a seven-day mean-temperature
-  curve with high/low guides and a per-day cursor.
+  moon, UV, visibility and pressure. A numeric readout below them walks the
+  tab order every 15 seconds (adjustable in Settings), showing the current
+  values and the day-level numbers for each metric. `WEEK` is a seven-day
+  mean-temperature curve with high/low guides and a per-day cursor.
 - Every stage has a second page toggled with `i` or `v`. It is standalone and
   full-screen, not a table under the chart: the header, the NOW column, and the
   outlook give way to one wide sheet. `DIR` turns this page into a `COMPASS`
@@ -100,8 +101,8 @@ Demo data at 120×40:
 - Runtime language switch between English and Simplified Chinese.
 - Multiple cities with independent time zones, a city board, city search, and
   IP-based geolocation.
-- Configurable weather and air-quality providers, units, refresh interval, and
-  presentation speed; animations can be toggled.
+- Configurable weather and air-quality providers, units, refresh interval,
+  presentation speed, and details-readout rotation; animations can be toggled.
 - Cached data per city/provider. If a refresh fails, the last snapshot stays on
   screen and is marked stale.
 - Plain ASCII mode for terminals or fonts without box-drawing/braille glyphs.
@@ -154,15 +155,17 @@ screen when one is available.
 | `r` | Refresh all cities |
 | `c` | City search |
 | `m` | City board |
-| `,` / `.` | Previous / next saved city |
-| `1`–`9` | Jump to a stage (`DETAILS` … `UV`) |
+| `,` / `.` | Previous / next stage |
+| `Tab` / `Ctrl+Tab` | Next / previous stage (reaches `VIS`, `PRESS`, `WEEK`) |
+| `1`–`9` / `0` | Jump to the first ten stages (`DETAILS` … `VIS`) |
+| `Shift+1`–`Shift+9` / `Shift+0` | Jump to stages 11–20 (`PRESS`, `WEEK`) |
+| `Alt+,` / `Alt+.` | Previous / next saved city |
 | `Alt+1`–`Alt+7` | Jump to a saved city |
 | `g` | Geolocate by IP |
 | `s` | Settings |
 | `l` | Toggle English / 中文 |
 | `u` | Toggle metric / imperial |
 | `P` | Cycle weather provider |
-| `Tab` / `Shift-Tab` | Next / previous stage (reaches `VIS`, `PRESS`, `WEEK`) |
 | `←` / `→` | Previous / next day |
 | `[` / `]` | Move the hour cursor; step the day on `DETAILS`, `MOON`, and `WEEK` |
 | `n` | Back to now |

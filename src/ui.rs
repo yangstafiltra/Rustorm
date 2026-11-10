@@ -10,7 +10,7 @@ use crate::app::{App, Overlay, Stage};
 use crate::art;
 use crate::astro;
 use crate::chart::{self, Series};
-use crate::i18n::{month_name, t, weekday, weekday_initial};
+use crate::i18n::{Lang, month_name, t, weekday, weekday_initial};
 use crate::model::{
     AirProvider, AqiCategory, Condition, DayPoint, ProviderId, Units, WeatherData, beaufort, dir16,
     pressure, temp, temp_short, visibility, weekday_key, wind,
@@ -867,120 +867,65 @@ fn detail_cells(app: &App, data: &WeatherData, colors: Palette, wide: bool) -> V
 /// are the values that change when the user steps dates, unlike the
 /// current-conditions rows above, so they read as a caption rather than a
 /// second table.
-fn details_day_lines(app: &App, data: &WeatherData, colors: Palette) -> Vec<Line<'static>> {
-    let Some(day) = data.daily.get(app.selected_day) else {
-        return Vec::new();
-    };
-    let label = if app.selected_day == 0 {
-        t(app.lang(), "TODAY").to_string()
-    } else {
-        format!(
-            "{} {:02}",
-            weekday(app.lang(), weekday_key(day.date)),
-            day.date.day()
-        )
-    };
-    let uv = day.uv_max;
-    let mut out = vec![
-        Line::from(vec![
-            Span::styled(
-                format!("  {label}  "),
-                Style::default()
-                    .fg(colors.accent)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                format!(
-                    "{} {}  {} {}",
-                    t(app.lang(), "H"),
-                    temp_short(day.tmax, app.units()),
-                    t(app.lang(), "L"),
-                    temp_short(day.tmin, app.units())
-                ),
-                Style::default().fg(colors.text),
-            ),
-            Span::styled(
-                format!(
-                    "   {} {:.0}% · {:.1} mm",
-                    t(app.lang(), "RAIN"),
-                    day.precip_prob,
-                    day.precip_sum
-                ),
-                Style::default().fg(colors.secondary),
-            ),
-        ]),
-        Line::from(vec![
-            Span::styled(
-                format!(
-                    "  {} {} {}",
-                    t(app.lang(), "WIND"),
-                    wind(day.wind_max, app.units()),
-                    dir16(day.wind_dir)
-                ),
-                Style::default().fg(colors.accent),
-            ),
-            Span::styled(
-                format!("   {} {uv:.1} {}", t(app.lang(), "UV"), uv_band(app, uv)),
-                Style::default().fg(colors.temp),
-            ),
-        ]),
-    ];
-    if let Some(next) = astro::next_full_at(day.date, app.active_city()) {
-        out.push(Line::from(Span::styled(
-            format!(
-                "  {} {}",
-                t(app.lang(), "NEXT FULL"),
-                next.format("%m-%d %H:%M")
-            ),
-            Style::default().fg(colors.secondary),
-        )));
-    }
-    out
-}
-
-/// A one-line temperature sparkline for the selected day. The details page
-/// has the width for it once the compass moved to its own stage.
-fn details_sparkline(
+/// The rotating numeric strip under the two details columns. The tab order
+/// defines the sequence, and `details_rotate_secs` controls how long each
+/// metric stays on screen. The heading doubles as the indicator of where we
+/// are in the cycle, so no extra footer key is needed.
+fn details_readout(
     app: &App,
     data: &WeatherData,
     colors: Palette,
     width: usize,
-) -> Option<Line<'static>> {
-    let values: Vec<f32> = (0..24u32)
-        .filter_map(|hour| data.hour(app.selected_day, hour).map(|p| p.temp))
-        .filter(|v| v.is_finite())
-        .collect();
-    if values.len() < 2 || width < 34 {
-        return None;
+    height: usize,
+) -> Vec<Line<'static>> {
+    if height == 0 {
+        return Vec::new();
     }
-    let min = values.iter().copied().fold(f32::INFINITY, f32::min);
-    let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let spark_w = width.saturating_sub(30).clamp(8, 46);
-    let spark = art::sparkline(&values, spark_w, app.config.ascii);
-    Some(Line::from(vec![
+    let stage = app.details_readout_stage();
+    let index = app.details_readout_index();
+    let total = Stage::READOUT.len();
+    let period = app.config.details_rotate_secs.max(1);
+    let elapsed = app.stage_changed.elapsed().as_secs();
+    let remain = period.saturating_sub(elapsed % period);
+    let marker = if app.config.ascii { "|" } else { "▌" };
+    let left = format!(
+        "  {marker} {} · {} ",
+        t(app.lang(), "READOUT"),
+        stage.label()
+    );
+    let right = format!("{}/{}  {remain:02}s ", index + 1, total);
+    let rule = if app.config.ascii { "-" } else { "─" };
+    let fill = width.saturating_sub(width_of(&left) + width_of(&right) + 2);
+    let mut out = vec![Line::from(vec![
         Span::styled(
-            format!("  24H {}", t(app.lang(), "TEMP")),
-            Style::default().fg(colors.dim),
+            left,
+            Style::default()
+                .fg(colors.accent)
+                .add_modifier(Modifier::BOLD),
         ),
-        Span::styled("  ", Style::default()),
-        Span::styled(spark, Style::default().fg(colors.temp)),
-        Span::styled(
-            format!(
-                "  {} {}  {} {}",
-                t(app.lang(), "L"),
-                temp_short(min, app.units()),
-                t(app.lang(), "H"),
-                temp_short(max, app.units())
-            ),
-            Style::default().fg(colors.dim),
-        ),
-    ]))
+        Span::styled(rule.repeat(fill), Style::default().fg(colors.dim)),
+        Span::raw(" "),
+        Span::styled(right, Style::default().fg(colors.secondary)),
+    ])];
+    if height >= 2 {
+        out.push(Line::from(Span::styled(
+            stage_readout(app, stage, app.selected_day, width),
+            Style::default().fg(colors.text),
+        )));
+    }
+    if height >= 3
+        && let Some(line) = numbers_day_summary(app, data, stage, width, colors)
+    {
+        out.push(line);
+    }
+    out.truncate(height);
+    out
 }
 
 fn detail_section(app: &App, key: &'static str, width: usize, colors: Palette) -> Line<'static> {
     let label = t(app.lang(), key);
     let rule = if app.config.ascii { "-" } else { "─" };
-    let fill = width.saturating_sub(width_of(label) + 4);
+    let fill = width.saturating_sub(width_of(label) + 5);
     Line::from(vec![
         Span::styled(
             format!("  {} ", if app.config.ascii { "|" } else { "▌" }),
@@ -1073,22 +1018,13 @@ fn details_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<
         }
     }
 
-    let summary = details_day_lines(app, data, colors);
     let remaining = height.saturating_sub(lines.len());
     let mut bottom: Vec<Line<'static>> = Vec::new();
-    if wide && remaining >= 3 {
+    if wide && remaining >= 5 {
         bottom.push(Line::from(""));
-        if remaining >= 4
-            && let Some(spark) = details_sparkline(app, data, colors, width)
-        {
-            bottom.push(spark);
-        }
     }
-    bottom.extend(
-        summary
-            .into_iter()
-            .map(|line| Line::from(clip_spans(line.spans, width))),
-    );
+    let readout_height = remaining.saturating_sub(bottom.len());
+    bottom.extend(details_readout(app, data, colors, width, readout_height));
     let take = height.saturating_sub(lines.len());
     bottom.truncate(take);
     lines.extend(bottom);
@@ -3163,19 +3099,20 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let inner = block.inner(rect);
     f.render_widget(block, rect);
     let lang = app.lang();
-    let rows: [(&str, &str); 20] = [
+    let rows: [(&str, &str); 22] = [
         ("q / Esc", t(lang, "QUIT")),
         ("r", t(lang, "REFRESH")),
         ("c", t(lang, "CITY SEARCH")),
         ("m", t(lang, "CITY BOARD")),
-        (", / .", t(lang, "NEXT/PREV CITY")),
+        (", / .", t(lang, "PREV/NEXT STAGE")),
         ("g", t(lang, "GEOLOCATE")),
         ("s", t(lang, "SETTINGS")),
         ("l", t(lang, "LANGUAGE")),
         ("u", t(lang, "UNITS")),
         ("P", t(lang, "PROVIDER")),
-        ("Tab / Shift+Tab", t(lang, "STAGE NEXT/PREV")),
-        ("1 – 9", t(lang, "PICK STAGE")),
+        ("Tab / Ctrl+Tab", t(lang, "STAGE NEXT/PREV")),
+        ("1 – 9 / 0", t(lang, "PICK STAGE 1–10")),
+        ("Shift+1–9/0", t(lang, "PICK STAGE 11–20")),
         ("Alt + 1 – 7", t(lang, "PICK CITY")),
         ("p", t(lang, "PRESENT")),
         ("← / →", t(lang, "PREV/NEXT DAY")),
@@ -3184,6 +3121,7 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         ("i / v", t(lang, "TOGGLE CURVE / DATA")),
         ("a", t(lang, "ANIMATIONS")),
         ("d", t(lang, "DEMO")),
+        ("Alt + , / .", t(lang, "NEXT/PREV CITY")),
     ];
     let mut lines: Vec<Line<'static>> = Vec::new();
     lines.push(Line::from(Span::styled(
@@ -3309,6 +3247,14 @@ fn settings_items(app: &App) -> Vec<(String, String)> {
         (
             t(lang, "Presentation speed").to_string(),
             format!("{}s", app.config.presentation_secs),
+        ),
+        (
+            t(lang, "Details rotation").to_string(),
+            if lang == Lang::Zh {
+                format!("{} 秒", app.config.details_rotate_secs)
+            } else {
+                format!("{}s", app.config.details_rotate_secs)
+            },
         ),
         (
             t(lang, "Refresh interval").to_string(),
@@ -4793,6 +4739,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::model::ProviderId;
+    use std::time::{Duration, Instant};
 
     fn demo_app() -> App {
         App::new(Config {
@@ -4852,6 +4799,27 @@ mod tests {
         assert!(app.numbers_view());
         app.toggle_view();
         assert!(!app.numbers_view());
+    }
+
+    #[test]
+    fn details_readout_rotates_through_every_metric() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        for (index, stage) in Stage::READOUT.iter().enumerate() {
+            app.stage_changed = Instant::now() - Duration::from_secs(index as u64 * 15 + 1);
+            let lines = details_body(&app, colors, 89, 15);
+            assert!(!lines.is_empty());
+            let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
+            assert!(text.contains("READOUT"), "{text}");
+            assert!(text.contains(stage.label()), "{stage:?}: {text}");
+            for line in &lines {
+                assert!(
+                    width_of(&line_text(line)) <= 89,
+                    "{:?} wider than 89",
+                    line_text(line)
+                );
+            }
+        }
     }
 
     #[test]
