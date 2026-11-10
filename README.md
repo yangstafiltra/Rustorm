@@ -13,39 +13,39 @@ Demo data at 120×40:
 
 ```
 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                    Fuzhou, CN  ·  26.07°N 119.30°E ║
-║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-09 · 21:15 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
+║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                   Beijing, CN  ·  39.90°N 116.41°E ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-10 · 19:43 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
 │             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
-│            /    \        │ │  CURRENT CONDITIONS · MON 09                                                [i] NUMBERS │
+│            /    \        │ │  CURRENT CONDITIONS · TUE 10                                                [i] NUMBERS │
 │            \    /        │ │                                                                                         │
 │             `--'         │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
-│                          │ │  ● AQI   55        MODERATE                   ● SUN   06:17 → 17:17                     │
+│                          │ │  ● AQI   54        MODERATE                   ● SUN   06:53 → 17:04                     │
 │   ████      ████ ██      │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
-│   █  █      █  █ █ █     │ │  ● FEELS 7.4°C     ▼1.4°                      ● UV    0.0       LOW                     │
-│   ████      ████ ██      │ │  ● WIND  9 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
-│   █  █      █  █         │ │  ● GUSTS 18 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
+│      █      █    █ █     │ │  ● FEELS 1.7°C     ▼1.8°                      ● UV    0.0       LOW                     │
+│   ████      ████ ██      │ │  ● WIND  7 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
+│      █      █  █         │ │  ● GUSTS 16 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
 │   ████  ██  ████         │ │                                                                                         │
-│          CLEAR           │ │  ▌ READOUT · TEMP ────────────────────────────────────────────────────────── 1/11  15s  │
-│       FEELS 7.4°C        │ │  ● 21:15  8.8°C  FEELS 7.4°C  WIND E 9 km/h                                             │
-│                          │ │  AVG 13.6°C · HIGH 17.5°C · LOW 6.5°C · HUM 58%                                         │
-│  H 18°   L 7°   HUM 58%  │ │                                                                                         │
-│       WIND 9 km/h        │ │                                                                                         │
+│          CLEAR           │ │  ▌ READOUT · TEMP °C ─────────────────────────────────────────────────────── 1/11  14s  │
+│       FEELS 1.7°C        │ │  ● 19:43  3.6°C  FEELS 1.7°C  WIND E 7 km/h                                             │
 │                          │ │                                                                                         │
-│  GOOD EVENING  ·  21:15  │ │                                                                                         │
+│  H 14°   L 3°   HUM 58%  │ │   1  2  2  4  5  6  8  9 10 11 12 12 12 11 10  9  8  6  5  4  2  2  1  1                │
+│       WIND 7 km/h        │ │  00       03       06       09       12       15       18 19    21    23                │
+│                          │ │  AVG 6.3°C · HIGH 13.9°C · LOW 2.9°C · HUM 58%                                          │
+│  GOOD EVENING  ·  19:43  │ │                                                                                         │
 │                          │ │                                                                                         │
 └──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌ 7-DAY OUTLOOK ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│     TODAY      │     TUE 10     │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │     SUN 15     │
+│     TODAY      │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │     SUN 15     │     MON 16     │
 │     \  /       │       .--.     │       .--.     │       .--.     │       .--.     │     _ _ _ _ _  │      \   /     │
 │    .-. .--.    │    .-(    ).   │    .-(    ).   │    .-(    ).   │    .-(    ).   │      _ _ _ _   │       .-.      │
 │     (  (    )  │  (___(____)__) │  (___(____)__) │  (___(____)__) │  (___(____)__) │     _ _ _ _ _  │    --(   )--   │
 │      `--`--'   │                │    ' ' ' ' '   │      /_/       │    *  *  *  *  │                │       `-'      │
 │ PARTLY CLOUDY  │    OVERCAST    │      RAIN      │  THUNDERSTORM  │      SNOW      │      FOG       │     CLEAR      │
-│    HIGH 18°    │    HIGH 14°    │    HIGH 19°    │    HIGH 13°    │    HIGH 8°     │    HIGH 13°    │    HIGH 15°    │
-│     LOW 7°     │     LOW 7°     │     LOW 7°     │     LOW 6°     │     LOW 3°     │     LOW 4°     │     LOW 5°     │
+│    HIGH 14°    │    HIGH 10°    │    HIGH 15°    │    HIGH 9°     │    HIGH 4°     │    HIGH 9°     │    HIGH 11°    │
+│     LOW 3°     │     LOW 3°     │     LOW 3°     │     LOW 2°     │    LOW -1°     │     LOW 0°     │     LOW 1°     │
 │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │    HUM 58%     │
 │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │    ▁▃▆██▅▂▁    │
 │ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
@@ -66,9 +66,11 @@ Demo data at 120×40:
   `AIR`, `UV`, `VIS`, `PRESS`, and `WEEK`. `DETAILS` is the default page: two
   labelled columns group AQI, PM2.5, feels-like, wind and gusts beside sun,
   moon, UV, visibility and pressure. A numeric readout below them walks the
-  tab order every 15 seconds (adjustable in Settings), showing the current
-  values and the day-level numbers for each metric. `WEEK` is a seven-day
-  mean-temperature curve with high/low guides and a per-day cursor.
+  tab order every 15 seconds (adjustable in Settings): each metric shows its
+  whole day (or the week, on `WEEK`), with the cursor hour brightened and
+  distant hours fading toward the panel, plus the day-level numbers
+  underneath. `WEEK` is a seven-day mean-temperature curve with high/low
+  guides and a per-day cursor.
 - Every stage has a second page toggled with `i` or `v`. It is standalone and
   full-screen, not a table under the chart: the header, the NOW column, and the
   outlook give way to one wide sheet. `DIR` turns this page into a `COMPASS`

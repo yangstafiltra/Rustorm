@@ -863,10 +863,295 @@ fn detail_cells(app: &App, data: &WeatherData, colors: Palette, wide: bool) -> V
     cells
 }
 
-/// A compact day-level companion for the bottom of the details page. These
-/// are the values that change when the user steps dates, unlike the
-/// current-conditions rows above, so they read as a caption rather than a
-/// second table.
+struct StripCell {
+    label: String,
+    value: String,
+}
+
+struct DetailsStrip {
+    cells: Vec<StripCell>,
+    highlight: Option<usize>,
+    unit: &'static str,
+}
+
+/// Whole-day values for the rotating readout. Hourly stages walk the local
+/// day; `WEEK` uses its natural seven-day span. The highlighted cell is the
+/// cursor hour (or the selected day), and every other cell fades toward `dim`
+/// with distance from it, so the near hours stay legible and the far ends
+/// recede like a btop history graph.
+fn details_strip_data(app: &App, data: &WeatherData, stage: Stage) -> Option<DetailsStrip> {
+    let units = app.units();
+    let ascii = app.config.ascii;
+    let missing = if ascii { "-" } else { "—" };
+    let temp_unit = if units == Units::Imperial {
+        "°F"
+    } else {
+        "°C"
+    };
+    if stage == Stage::Week {
+        let cells: Vec<StripCell> = data
+            .daily
+            .iter()
+            .take(7)
+            .enumerate()
+            .map(|(index, day)| {
+                let mean = data
+                    .mean_temp_for_day(index)
+                    .unwrap_or((day.tmax + day.tmin) / 2.0);
+                StripCell {
+                    label: format!("{:02}", day.date.day()),
+                    value: strip_number(display_value(mean, Stage::Temp, units), 0),
+                }
+            })
+            .collect();
+        if cells.is_empty() {
+            return None;
+        }
+        return Some(DetailsStrip {
+            highlight: (app.selected_day < cells.len()).then_some(app.selected_day),
+            cells,
+            unit: temp_unit,
+        });
+    }
+
+    let date = data.daily.get(app.selected_day)?.date;
+    let city = app.active_city();
+    let highlight = app.cursor_fraction().floor().clamp(0.0, 23.0) as usize;
+    let mut cells = Vec::with_capacity(24);
+    for hour in 0..24u32 {
+        let point = data.hour(app.selected_day, hour);
+        let value = match stage {
+            Stage::Temp => point
+                .map(|p| strip_number(display_value(p.temp, stage, units), 0))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Rain => point
+                .map(|p| strip_number(p.precip_prob, 0))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Wind => point
+                .map(|p| strip_number(display_value(p.wind_speed, stage, units), 0))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Dir => point
+                .map(|p| strip_wind_arrow(p.wind_dir, ascii))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Moon => {
+                let altitude = date
+                    .and_hms_opt(hour, 0, 0)
+                    .map(|naive| city.local_datetime(naive).with_timezone(&Utc))
+                    .map(|at| astro::moon_position(at, city).altitude_deg);
+                altitude
+                    .map(|v| strip_number(v as f32, 0))
+                    .unwrap_or_else(|| missing.to_string())
+            }
+            Stage::Sun => strip_number(astro::solar_elevation(date, city, hour as f64) as f32, 0),
+            Stage::Air => point
+                .and_then(|p| p.aqi)
+                .filter(|v| v.is_finite())
+                .map(|v| strip_number(v, 0))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Uv => point
+                .map(|p| strip_number(p.uv, 1))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Vis => point
+                .map(|p| strip_number(display_value(p.visibility, stage, units), 0))
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Press => point
+                .map(|p| {
+                    let decimals = if units == Units::Imperial { 2 } else { 0 };
+                    strip_number(display_value(p.pressure, stage, units), decimals)
+                })
+                .unwrap_or_else(|| missing.to_string()),
+            Stage::Details | Stage::Week => String::new(),
+        };
+        cells.push(StripCell {
+            label: format!("{hour:02}"),
+            value,
+        });
+    }
+    let unit = match stage {
+        Stage::Temp => temp_unit,
+        Stage::Rain => "%",
+        Stage::Wind => {
+            if units == Units::Imperial {
+                "mph"
+            } else {
+                "km/h"
+            }
+        }
+        Stage::Dir => "",
+        Stage::Moon | Stage::Sun => {
+            if app.lang() == Lang::Zh {
+                "高度 °"
+            } else {
+                "ELEV °"
+            }
+        }
+        Stage::Air => "AQI",
+        Stage::Uv => "UVI",
+        Stage::Vis => {
+            if units == Units::Imperial {
+                "mi"
+            } else {
+                "km"
+            }
+        }
+        Stage::Press => {
+            if units == Units::Imperial {
+                "inHg"
+            } else {
+                "hPa"
+            }
+        }
+        Stage::Details | Stage::Week => temp_unit,
+    };
+    Some(DetailsStrip {
+        cells,
+        highlight: Some(highlight),
+        unit,
+    })
+}
+
+/// Render the whole-day strip as a value row and an hour ruler. Columns are
+/// sampled uniformly from the start of the span, but the cursor hour and the
+/// final hour are inserted when they fall between samples, so the current
+/// moment and the end of the day are always visible.
+fn render_details_strip(strip: &DetailsStrip, width: usize, colors: Palette) -> Vec<Line<'static>> {
+    let total = strip.cells.len();
+    if total == 0 {
+        return Vec::new();
+    }
+    let value_w = strip
+        .cells
+        .iter()
+        .map(|cell| width_of(&cell.value))
+        .max()
+        .unwrap_or(1);
+    let label_w = strip
+        .cells
+        .iter()
+        .map(|cell| width_of(&cell.label))
+        .max()
+        .unwrap_or(2);
+    let inner_w = value_w.max(label_w).max(2);
+    let base_cell = inner_w + 1;
+    let available = width.saturating_sub(2);
+    let mut step = total;
+    let mut columns: Vec<usize> = Vec::new();
+    for candidate in [1usize, 2, 3, 4, 6, 8, 12, 24] {
+        if candidate > total {
+            break;
+        }
+        let mut candidates: Vec<usize> = (0..total).step_by(candidate).collect();
+        if let Some(hour) = strip.highlight
+            && !candidates.contains(&hour)
+        {
+            candidates.push(hour);
+            candidates.sort_unstable();
+        }
+        // Keep both ends of the span visible: a sampled day should still read
+        // from its first hour to its last.
+        if total > 1 && !candidates.contains(&(total - 1)) {
+            candidates.push(total - 1);
+            candidates.sort_unstable();
+        }
+        if candidates.len() * base_cell <= available {
+            step = candidate;
+            columns = candidates;
+            break;
+        }
+    }
+    if columns.is_empty() {
+        // Even one column per cell does not fit: show the highlighted hour.
+        let column = strip.highlight.unwrap_or(0).min(total - 1);
+        columns.push(column);
+    }
+    let cell_w = base_cell.max(available / columns.len()).min(base_cell + 2);
+    let label_stride = if columns.len() <= 7 {
+        1
+    } else if step == 1 && cell_w >= 3 {
+        3
+    } else {
+        1
+    };
+    let gap = cell_w.saturating_sub(inner_w);
+    let mut values = vec![Span::raw("  ")];
+    let mut ruler = vec![Span::raw("  ")];
+    for (column, &cell_index) in columns.iter().enumerate() {
+        let cell = &strip.cells[cell_index];
+        let current = strip.highlight == Some(cell_index);
+        let distance = strip
+            .highlight
+            .map(|h| h.abs_diff(cell_index))
+            .unwrap_or(usize::MAX);
+        let value_style = if current {
+            Style::default()
+                .fg(colors.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(fade_color(colors, distance))
+        };
+        values.push(Span::styled(
+            format!("{}{}", pad_left(&cell.value, inner_w), " ".repeat(gap)),
+            value_style,
+        ));
+        let show_label = current || column % label_stride == 0 || cell_index == total - 1;
+        let label = if show_label { cell.label.as_str() } else { "" };
+        let label_style = if current {
+            Style::default()
+                .fg(colors.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(colors.dim)
+        };
+        ruler.push(Span::styled(
+            format!("{}{}", pad_left(label, inner_w), " ".repeat(gap)),
+            label_style,
+        ));
+    }
+    vec![Line::from(values), Line::from(ruler)]
+}
+
+fn fade_color(colors: Palette, distance: usize) -> Color {
+    // Twelve hours is far enough for the ends of a day to disappear into the
+    // panel without making the middle of the strip hard to read.
+    let t = (distance as f32 / 12.0).clamp(0.0, 1.0);
+    match (colors.text, colors.dim) {
+        (Color::Rgb(tr, tg, tb), Color::Rgb(dr, dg, db)) => {
+            let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
+            Color::Rgb(mix(tr, dr), mix(tg, dg), mix(tb, db))
+        }
+        _ => colors.dim,
+    }
+}
+
+fn strip_number(value: f32, decimals: usize) -> String {
+    if !value.is_finite() {
+        return String::new();
+    }
+    let text = format!("{value:.decimals$}");
+    // `-0` is a formatting artifact, never a reading.
+    if text.starts_with("-0") && text[1..].parse::<f32>() == Ok(0.0) {
+        text[1..].to_string()
+    } else {
+        text
+    }
+}
+
+fn strip_wind_arrow(deg: f32, ascii: bool) -> String {
+    let arrow = crate::model::wind_arrow(deg);
+    if !ascii {
+        return arrow.to_string();
+    }
+    match arrow {
+        '↑' => "^",
+        '↗' | '→' => ">",
+        '↘' | '↓' => "v",
+        '↙' | '←' => "<",
+        '↖' => "^",
+        _ => "?",
+    }
+    .to_string()
+}
+
 /// The rotating numeric strip under the two details columns. The tab order
 /// defines the sequence, and `details_rotate_secs` controls how long each
 /// metric stays on screen. The heading doubles as the indicator of where we
@@ -882,16 +1167,23 @@ fn details_readout(
         return Vec::new();
     }
     let stage = app.details_readout_stage();
+    let strip = details_strip_data(app, data, stage);
     let index = app.details_readout_index();
     let total = Stage::READOUT.len();
     let period = app.config.details_rotate_secs.max(1);
     let elapsed = app.stage_changed.elapsed().as_secs();
     let remain = period.saturating_sub(elapsed % period);
     let marker = if app.config.ascii { "|" } else { "▌" };
+    let unit = strip
+        .as_ref()
+        .map(|strip| strip.unit)
+        .filter(|unit| !unit.is_empty())
+        .map(|unit| format!(" {unit}"))
+        .unwrap_or_default();
     let left = format!(
-        "  {marker} {} · {} ",
+        "  {marker} {} · {}{unit} ",
         t(app.lang(), "READOUT"),
-        stage.label()
+        stage_tab_label(app.lang(), stage)
     );
     let right = format!("{}/{}  {remain:02}s ", index + 1, total);
     let rule = if app.config.ascii { "-" } else { "─" };
@@ -907,16 +1199,42 @@ fn details_readout(
         Span::raw(" "),
         Span::styled(right, Style::default().fg(colors.secondary)),
     ])];
-    if height >= 2 {
-        out.push(Line::from(Span::styled(
+    let detail = || {
+        Line::from(Span::styled(
             stage_readout(app, stage, app.selected_day, width),
             Style::default().fg(colors.text),
-        )));
-    }
-    if height >= 3
-        && let Some(line) = numbers_day_summary(app, data, stage, width, colors)
+        ))
+    };
+    let summary = || numbers_day_summary(app, data, stage, width, colors);
+    if height >= 5
+        && let Some(strip) = &strip
     {
-        out.push(line);
+        out.push(detail());
+        if height >= 6 {
+            out.push(Line::from(""));
+        }
+        out.extend(render_details_strip(strip, width, colors));
+        if let Some(line) = summary() {
+            out.push(line);
+        }
+    } else if height >= 3
+        && let Some(strip) = &strip
+    {
+        out.extend(render_details_strip(strip, width, colors));
+        if height >= 4 {
+            if let Some(line) = summary() {
+                out.push(line);
+            } else {
+                out.push(detail());
+            }
+        }
+    } else if height >= 2 {
+        out.push(detail());
+        if height >= 3
+            && let Some(line) = summary()
+        {
+            out.push(line);
+        }
     }
     out.truncate(height);
     out
@@ -4820,6 +5138,70 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn details_strip_keeps_the_day_ends_and_the_cursor_hour() {
+        let mut app = demo_app();
+        app.cursor_now = false;
+        app.cursor_hour = 19;
+        let colors = Palette::for_hour(19);
+        let data = app.active().expect("demo data");
+        for stage in Stage::READOUT
+            .iter()
+            .copied()
+            .filter(|stage| *stage != Stage::Week)
+        {
+            let strip = details_strip_data(&app, data, stage).expect("strip");
+            assert_eq!(strip.highlight, Some(19), "{stage:?}");
+            let lines = render_details_strip(&strip, 53, colors);
+            assert_eq!(lines.len(), 2, "{stage:?}");
+            for line in &lines {
+                assert!(
+                    width_of(&line_text(line)) <= 53,
+                    "{stage:?}: {:?}",
+                    line_text(line)
+                );
+            }
+            let ruler = line_text(&lines[1]);
+            assert!(ruler.contains("00"), "{stage:?}: {ruler}");
+            assert!(ruler.contains("19"), "{stage:?}: {ruler}");
+            assert!(ruler.contains("23"), "{stage:?}: {ruler}");
+            let current = lines[0]
+                .spans
+                .iter()
+                .find(|span| span.style.fg == Some(colors.accent))
+                .expect("highlighted value");
+            assert!(current.style.add_modifier.contains(Modifier::BOLD));
+        }
+    }
+
+    #[test]
+    fn week_strip_marks_the_selected_day() {
+        let app = demo_app();
+        let colors = Palette::for_hour(12);
+        let data = app.active().expect("demo data");
+        let strip = details_strip_data(&app, data, Stage::Week).expect("strip");
+        assert_eq!(strip.cells.len(), 7);
+        assert_eq!(strip.highlight, Some(0));
+        let lines = render_details_strip(&strip, 53, colors);
+        let ruler = line_text(&lines[1]);
+        assert!(ruler.contains("10"), "{ruler}");
+        assert!(ruler.contains("16"), "{ruler}");
+        let current = lines[0]
+            .spans
+            .iter()
+            .find(|span| span.style.fg == Some(colors.accent))
+            .expect("highlighted value");
+        assert!(current.style.add_modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn strip_fade_reaches_the_dim_colour() {
+        let colors = Palette::for_hour(12);
+        assert_eq!(fade_color(colors, 0), colors.text);
+        assert_eq!(fade_color(colors, 12), colors.dim);
+        assert_eq!(fade_color(colors, 24), colors.dim);
     }
 
     #[test]
