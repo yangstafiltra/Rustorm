@@ -3,7 +3,7 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{App, Overlay, Stage};
@@ -21,10 +21,6 @@ pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
     let hour = app.active_city().local_now().hour();
     let colors = Palette::for_hour(hour);
-    // Paint the whole terminal in the theme background first. Without this the
-    // dashboard only looks right on a terminal that already has a dark theme.
-    f.buffer_mut()
-        .set_style(area, Style::default().bg(colors.bg));
     if area.width < 80 || area.height < 22 {
         draw_too_small(f, area, colors);
         return;
@@ -264,7 +260,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         .borders(Borders::ALL)
         .border_set(theme::header_border_set(ascii))
         .border_style(Style::default().fg(colors.border))
-        .style(Style::default().bg(colors.surface));
+        .style(Style::default().fg(colors.text));
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -3655,22 +3651,9 @@ fn draw_present_footer(
     f.render_widget(Paragraph::new(line), area);
 }
 
-/// Blank an area back to the theme background. `Clear` would reset cells to
-/// the terminal default and punch a hole in the GitHub surface.
-fn clear_area(f: &mut Frame, area: Rect, color: Color) {
-    let area = area.intersection(f.area());
-    for y in area.top()..area.bottom() {
-        for x in area.left()..area.right() {
-            let cell = &mut f.buffer_mut()[(x, y)];
-            cell.set_symbol(" ");
-            cell.set_style(Style::default().bg(color));
-        }
-    }
-}
-
 fn draw_overlay(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     if app.overlay != Overlay::None {
-        clear_area(f, area, colors.bg);
+        f.render_widget(Clear, area);
     }
     match app.overlay {
         Overlay::None => {}
@@ -3694,7 +3677,7 @@ fn overlay_rect(area: Rect, w: u16, h: u16) -> Rect {
 
 fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 80, 30);
-    clear_area(f, rect, colors.surface);
+    f.render_widget(Clear, rect);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "HELP")),
@@ -3784,7 +3767,7 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
 
 fn draw_settings(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 74, 20);
-    clear_area(f, rect, colors.surface);
+    f.render_widget(Clear, rect);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "SETTINGS")),
@@ -3879,7 +3862,7 @@ fn settings_items(app: &App) -> Vec<(String, String)> {
 fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let height = (app.config.cities.len() as u16 + 7).min(30);
     let rect = overlay_rect(area, 108, height);
-    clear_area(f, rect, colors.surface);
+    f.render_widget(Clear, rect);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "CITY BOARD")),
@@ -3969,7 +3952,7 @@ fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
 
 fn draw_search(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 76, 16);
-    clear_area(f, rect, colors.surface);
+    f.render_widget(Clear, rect);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "CITY SEARCH")),
@@ -4045,7 +4028,7 @@ fn panel_block(ascii: bool, title: String, accent: Color, colors: Palette) -> Bl
         .borders(Borders::ALL)
         .border_set(theme::border_set(ascii))
         .border_style(Style::default().fg(colors.border))
-        .style(Style::default().bg(colors.surface).fg(colors.text))
+        .style(Style::default().fg(colors.text))
         .title(Line::from(Span::styled(
             title,
             Style::default().fg(accent).add_modifier(Modifier::BOLD),
@@ -5412,8 +5395,6 @@ mod tests {
         let dawn = Palette::for_hour(6);
         let night = Palette::for_hour(21);
         assert_eq!(dawn.accent, night.accent);
-        assert_eq!(dawn.bg, Color::Rgb(13, 17, 23));
-        assert_eq!(dawn.surface, Color::Rgb(22, 27, 34));
         assert_eq!(dawn.border, Color::Rgb(48, 54, 61));
         assert_eq!(dawn.accent, Color::Rgb(88, 166, 255));
 
@@ -5425,11 +5406,12 @@ mod tests {
         let mut terminal = Terminal::new(backend).expect("terminal");
         terminal.draw(|f| draw(f, &app)).expect("draw");
         let buffer = terminal.backend().buffer();
-        // The gutter between the NOW and DETAILS panels keeps the page
-        // background, while panel interiors sit on the raised surface.
-        assert_eq!(buffer[(28, 10)].style().bg, Some(dawn.bg));
-        assert_eq!(buffer[(2, 10)].style().bg, Some(dawn.surface));
-        assert_eq!(buffer[(2, 1)].style().bg, Some(dawn.surface));
+        // The dashboard uses the terminal's own background; only foreground
+        // colors are set, so no cell should carry a concrete background.
+        let no_bg = |bg: Option<Color>| bg.is_none() || bg == Some(Color::Reset);
+        assert!(no_bg(buffer[(28, 10)].style().bg));
+        assert!(no_bg(buffer[(2, 10)].style().bg));
+        assert!(no_bg(buffer[(2, 1)].style().bg));
     }
 
     #[test]

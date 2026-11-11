@@ -109,10 +109,11 @@ Demo data at 120×40:
 - Cached data per city/provider. If a refresh fails, the last snapshot stays on
   screen and is marked stale.
 - Plain ASCII mode for terminals or fonts without box-drawing/braille glyphs.
-- A fixed GitHub-dark blue-grey theme: layered `#0d1117` and `#161b22`
-  surfaces, quiet `#30363d` borders, primer-blue accents, and a full-screen
-  background fill. The palette no longer shifts with the time of day, so the
-  dashboard stays consistent from dawn to night.
+- A fixed GitHub-dark blue-grey palette: quiet `#30363d` borders,
+  `#58a6ff` accents, `#c9d1d9` text, and semantic AQI colors. It paints only
+  foreground colors and leaves the terminal's own background untouched. The
+  palette no longer shifts with the time of day, so the dashboard stays
+  consistent from dawn to night.
 
 ## Install and run
 

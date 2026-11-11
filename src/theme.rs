@@ -5,8 +5,6 @@ use crate::model::AqiCategory;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
-    pub bg: Color,
-    pub surface: Color,
     pub border: Color,
     pub accent: Color,
     pub secondary: Color,
@@ -24,13 +22,11 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// GitHub's dark palette: layered blue-grey surfaces, quiet borders, and
-    /// the primer blue as the single accent. The theme is deliberately fixed
-    /// around the clock so the dashboard reads as a tool, not a mood ring.
+    /// GitHub's dark palette: quiet borders, a primer-blue accent, and
+    /// semantic status colors. The theme is deliberately fixed around the
+    /// clock so the dashboard reads as a tool, not a mood ring.
     pub const fn github_dark() -> Self {
         Self {
-            bg: Color::Rgb(13, 17, 23),
-            surface: Color::Rgb(22, 27, 34),
             border: Color::Rgb(48, 54, 61),
             accent: Color::Rgb(88, 166, 255),
             secondary: Color::Rgb(57, 197, 207),
