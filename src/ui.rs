@@ -1,9 +1,9 @@
-use chrono::{Datelike, Timelike, Utc};
+use chrono::{Datelike, NaiveDate, Timelike, Utc};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Block, Borders, Paragraph};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{App, Overlay, Stage};
@@ -19,12 +19,16 @@ use crate::theme::{self, Palette};
 
 pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
-    if area.width < 80 || area.height < 22 {
-        draw_too_small(f, area);
-        return;
-    }
     let hour = app.active_city().local_now().hour();
     let colors = Palette::for_hour(hour);
+    // Paint the whole terminal in the theme background first. Without this the
+    // dashboard only looks right on a terminal that already has a dark theme.
+    f.buffer_mut()
+        .set_style(area, Style::default().bg(colors.bg));
+    if area.width < 80 || area.height < 22 {
+        draw_too_small(f, area, colors);
+        return;
+    }
     let full = area.width >= 112 && area.height >= 36;
     if full {
         draw_full(f, app, area, colors);
@@ -119,7 +123,7 @@ fn draw_numbers_panel(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let effective = app.effective_stage();
     let compass_page = effective == Stage::Dir && app.numbers_view();
     let panel_key = if compass_page { "COMPASS" } else { "DATA" };
-    let block = panel(app, t(app.lang(), panel_key), colors.secondary, colors.dim);
+    let block = panel(app, t(app.lang(), panel_key), colors.secondary, colors);
     let inner = block.inner(area);
     f.render_widget(block, area);
     let width = inner.width as usize;
@@ -259,7 +263,8 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_set(theme::header_border_set(ascii))
-        .border_style(Style::default().fg(colors.accent));
+        .border_style(Style::default().fg(colors.border))
+        .style(Style::default().bg(colors.surface));
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -420,7 +425,7 @@ fn error_summary(app: &App, err: &str) -> String {
 }
 
 fn draw_now(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
-    let block = panel(app, t(app.lang(), "NOW"), colors.accent, colors.dim);
+    let block = panel(app, t(app.lang(), "NOW"), colors.accent, colors);
     let inner = block.inner(area);
     f.render_widget(block, area);
     let width = inner.width as usize;
@@ -1240,6 +1245,212 @@ fn details_readout(
     out
 }
 
+/// The heading for the embedded stage preview. It carries the rotating
+/// metric, and the countdown that used to sit on the numeric-strip header.
+fn details_preview_header(app: &App, colors: Palette, width: usize) -> Line<'static> {
+    let stage = app.details_readout_stage();
+    let index = app.details_readout_index();
+    let total = Stage::READOUT.len();
+    let period = app.config.details_rotate_secs.max(1);
+    let elapsed = app.stage_changed.elapsed().as_secs();
+    let remain = period.saturating_sub(elapsed % period);
+    let marker = if app.config.ascii { "|" } else { "▌" };
+    let left = format!(
+        "  {marker} {} · {} ",
+        t(app.lang(), "READOUT"),
+        t(app.lang(), stage_title(stage))
+    );
+    let right = format!("{}/{}  {remain:02}s ", index + 1, total);
+    let rule = if app.config.ascii { "-" } else { "─" };
+    let fill = width.saturating_sub(width_of(&left) + width_of(&right) + 2);
+    Line::from(vec![
+        Span::styled(
+            left,
+            Style::default()
+                .fg(colors.accent)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(rule.repeat(fill), Style::default().fg(colors.border)),
+        Span::raw(" "),
+        Span::styled(right, Style::default().fg(colors.secondary)),
+    ])
+}
+
+fn centered_note(text: &str, width: usize, color: Color) -> Line<'static> {
+    Line::from(Span::styled(
+        center(text, width),
+        Style::default().fg(color),
+    ))
+}
+
+/// Center a short block in the preview body. Unavailable data (offline, AQ
+/// turned off) would otherwise sit at the top and leave the bottom of the
+/// panel looking unfinished.
+fn centered_block(lines: Vec<Line<'static>>, height: usize) -> Vec<Line<'static>> {
+    if lines.is_empty() || lines.len() >= height {
+        return lines;
+    }
+    let top = (height - lines.len()) / 2;
+    let mut out = Vec::with_capacity(height);
+    out.extend(std::iter::repeat_with(|| Line::from("")).take(top));
+    out.extend(lines);
+    out.resize_with(height, || Line::from(""));
+    out
+}
+
+/// A whole stage page compressed into the bottom of `DETAILS`: chart, axis,
+/// hourly ribbon, readout, and scrubber when the height allows, with the
+/// moon and week pages using their own compact bodies.
+fn details_stage_preview(
+    app: &App,
+    colors: Palette,
+    width: usize,
+    height: usize,
+) -> Vec<Line<'static>> {
+    if height == 0 {
+        return Vec::new();
+    }
+    let stage = app.details_readout_stage();
+    let mut out = vec![details_preview_header(app, colors, width)];
+    let body_h = height.saturating_sub(1);
+    if body_h == 0 {
+        return out;
+    }
+    let Some(data) = app.active() else {
+        let (text, color) = match app.errors.get(app.config.active).and_then(|e| e.as_ref()) {
+            Some(err) => (
+                format!(
+                    "{} · {}  [r] {}",
+                    t(app.lang(), "OFFLINE"),
+                    error_summary(app, err),
+                    t(app.lang(), "RETRY")
+                ),
+                colors.moderate,
+            ),
+            None => (t(app.lang(), "loading").to_string(), colors.dim),
+        };
+        let mut body = centered_block(vec![centered_note(&text, width, color)], body_h);
+        out.append(&mut body);
+        out.truncate(height);
+        return out;
+    };
+    match stage {
+        Stage::Moon => {
+            // The body already carries rise/set and next full; a readout only
+            // joins it when there is a spare row.
+            let with_readout = body_h >= 10;
+            let moon_h = body_h.saturating_sub(usize::from(with_readout));
+            out.extend(moon_body(app, colors, width, moon_h));
+            if with_readout {
+                out.push(Line::from(Span::styled(
+                    stage_readout(app, stage, app.selected_day, width),
+                    Style::default().fg(colors.text),
+                )));
+            }
+        }
+        Stage::Week => {
+            let body = week_body(app, width, body_h, colors);
+            let used = body.len();
+            out.extend(body);
+            if used < body_h {
+                out.push(Line::from(Span::styled(
+                    stage_readout(app, stage, app.selected_day, width),
+                    Style::default().fg(colors.text),
+                )));
+            }
+        }
+        _ => out.extend(details_chart_preview(
+            app, data, colors, width, body_h, stage,
+        )),
+    }
+    out.truncate(height);
+    out
+}
+
+/// Chart stages in the preview keep the same ingredients as their full page.
+/// The height budget decides whether the ribbon gets its sky row and whether
+/// the scrubber fits; the chart always gets at least two rows.
+fn details_chart_preview(
+    app: &App,
+    data: &WeatherData,
+    colors: Palette,
+    width: usize,
+    height: usize,
+    stage: Stage,
+) -> Vec<Line<'static>> {
+    if stage == Stage::Air && data.air.is_none() {
+        return centered_block(
+            vec![
+                centered_note(t(app.lang(), "AIR QUALITY OFF"), width, colors.moderate),
+                centered_note(t(app.lang(), "TURN IT ON IN SETTINGS"), width, colors.dim),
+            ],
+            height,
+        );
+    }
+    let date = data
+        .daily
+        .get(app.selected_day)
+        .map(|d| d.date)
+        .unwrap_or_else(|| app.active_city().local_now().date_naive());
+    let chart = stage_chart_data(app, data, stage, app.selected_day, date);
+    let show_readout = height >= 2;
+    let show_scrub = height >= 5;
+    let ribbon_rows = if height >= 9 {
+        3
+    } else if height >= 7 {
+        2
+    } else {
+        0
+    };
+    let reserved = 1 + usize::from(show_readout) + usize::from(show_scrub) + ribbon_rows;
+    let mut chart_h = height.saturating_sub(reserved).max(2);
+    let mut out = Vec::new();
+    if stage == Stage::Sun && chart_h >= 5 {
+        out.push(centered_note(
+            &sun_summary(app, data, app.selected_day, date),
+            width,
+            colors.dim,
+        ));
+        chart_h -= 1;
+    }
+    let (chart_lines, pad, chart_w) = stage_chart_lines(app, data, colors, width, chart_h, &chart);
+    out.extend(chart_lines);
+    if ribbon_rows > 0 {
+        out.extend(hourly_ribbon(
+            app,
+            data,
+            RibbonSpec {
+                day: app.selected_day,
+                stage,
+                plot_w: chart_w,
+                pad,
+                full: false,
+                sky: ribbon_rows >= 3,
+            },
+            colors,
+        ));
+    }
+    if show_readout {
+        out.push(Line::from(Span::styled(
+            stage_readout(app, stage, app.selected_day, width),
+            Style::default().fg(colors.text),
+        )));
+    }
+    if show_scrub {
+        let scrub = chart::scrubber(
+            width.saturating_sub(2).min(54),
+            app.cursor_fraction(),
+            app.config.ascii,
+        );
+        out.push(Line::from(Span::styled(
+            format!("  {scrub}"),
+            Style::default().fg(colors.secondary),
+        )));
+    }
+    out.truncate(height);
+    out
+}
+
 fn detail_section(app: &App, key: &'static str, width: usize, colors: Palette) -> Line<'static> {
     let label = t(app.lang(), key);
     let rule = if app.config.ascii { "-" } else { "─" };
@@ -1284,7 +1495,6 @@ fn details_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<
     if height == 0 {
         return Vec::new();
     }
-    let wide = width >= 60;
     let mut lines: Vec<Line<'static>> = Vec::new();
     let two_col = width >= 48;
     let gutter = 2;
@@ -1336,16 +1546,16 @@ fn details_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<
         }
     }
 
+    // With enough room below the two metric columns, promote the rotating
+    // readout into a real stage preview: the same chart, ribbon, readout, and
+    // scrubber the dedicated stage page shows. Short panels keep the numeric
+    // strip, which packs the day into two rows.
     let remaining = height.saturating_sub(lines.len());
-    let mut bottom: Vec<Line<'static>> = Vec::new();
-    if wide && remaining >= 5 {
-        bottom.push(Line::from(""));
+    if remaining >= 5 {
+        lines.extend(details_stage_preview(app, colors, width, remaining));
+    } else {
+        lines.extend(details_readout(app, data, colors, width, remaining));
     }
-    let readout_height = remaining.saturating_sub(bottom.len());
-    bottom.extend(details_readout(app, data, colors, width, readout_height));
-    let take = height.saturating_sub(lines.len());
-    bottom.truncate(take);
-    lines.extend(bottom);
     lines.truncate(height);
     lines
 }
@@ -1375,11 +1585,10 @@ fn draw_details_stage(f: &mut Frame, app: &App, inner: Rect, colors: Palette) {
         lr(&title, &right, width.saturating_sub(1)),
         Style::default().fg(colors.secondary),
     )));
-    let blank = height >= 14;
-    let body_h = height.saturating_sub(2 + usize::from(blank));
-    if blank {
-        lines.push(Line::from(""));
-    }
+    // No spacer row: the section rule under the title already separates the
+    // header from the metric grid, and the freed row goes to the stage
+    // preview at the bottom.
+    let body_h = height.saturating_sub(2);
     lines.extend(details_body(app, colors, width, body_h));
     lines.truncate(height);
     f.render_widget(Paragraph::new(lines), inner);
@@ -1541,7 +1750,7 @@ fn draw_stage(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     } else {
         "STAGE"
     };
-    let block = panel(app, t(app.lang(), panel_key), colors.accent, colors.dim);
+    let block = panel(app, t(app.lang(), panel_key), colors.accent, colors);
     let inner = block.inner(area);
     f.render_widget(block, area);
     let width = inner.width as usize;
@@ -1699,155 +1908,18 @@ fn draw_stage(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
             let date = day_info
                 .map(|d| d.date)
                 .unwrap_or_else(|| app.active_city().local_now().date_naive());
-            let (values, second, min, max, unit) = match effective {
-                Stage::Sun => {
-                    let vals: Vec<f32> = (0..24)
-                        .map(|h| astro::solar_elevation(date, app.active_city(), h as f64) as f32)
-                        .collect();
-                    let peak = vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                    (vals, None, -20.0, (peak + 12.0).max(25.0), "°")
-                }
-                _ => {
-                    // Charts plot in display units, not the raw API units, so
-                    // the axis, curve, cursor, and readout all agree when the
-                    // user switches to imperial.
-                    let convert = |v: f32| display_value(v, effective, app.units());
-                    let values: Vec<f32> = (0..24)
-                        .map(|h| {
-                            convert(
-                                data.hour(day, h)
-                                    .map(|p| stage_value(p, effective))
-                                    .unwrap_or(f32::NAN),
-                            )
-                        })
-                        .collect();
-                    let second: Option<Vec<f32>> = match effective {
-                        Stage::Temp => Some(
-                            (0..24)
-                                .map(|h| {
-                                    convert(data.hour(day, h).map(|p| p.feels).unwrap_or(f32::NAN))
-                                })
-                                .collect(),
-                        ),
-                        Stage::Wind => Some(
-                            (0..24)
-                                .map(|h| {
-                                    convert(data.hour(day, h).map(|p| p.gust).unwrap_or(f32::NAN))
-                                })
-                                .collect(),
-                        ),
-                        _ => None,
-                    };
-                    let (min, max, unit) =
-                        stage_range(&values, second.as_deref(), effective, app.units());
-                    (values, second, min, max, unit)
-                }
-            };
-
+            let chart = stage_chart_data(app, data, effective, day, date);
             let mut chart_h = body_h;
             if effective == Stage::Sun {
-                let sun = astro::sun_times(date, app.active_city());
-                let rise = day_info
-                    .and_then(|d| d.sunrise.clone())
-                    .or(sun.sunrise)
-                    .unwrap_or_else(|| "—".into());
-                let set = day_info
-                    .and_then(|d| d.sunset.clone())
-                    .or(sun.sunset)
-                    .unwrap_or_else(|| "—".into());
-                let noon = astro::format_minutes(astro::solar_noon(date, app.active_city()));
-                let summary = format!(
-                    "{} {}  ·  {} {}  ·  {} {}",
-                    t(app.lang(), "SUNRISE"),
-                    rise,
-                    t(app.lang(), "NOON"),
-                    noon,
-                    t(app.lang(), "SUNSET"),
-                    set
-                );
                 body.push(Line::from(Span::styled(
-                    center(&summary, width),
+                    center(&sun_summary(app, data, day, date), width),
                     Style::default().fg(colors.dim),
                 )));
                 chart_h = chart_h.saturating_sub(1);
             }
-
-            let mut series = vec![Series {
-                values: &values,
-                color: stage_color(effective, colors),
-                dashed: false,
-            }];
-            if let Some(second) = &second {
-                series.push(Series {
-                    values: second,
-                    color: if effective == Stage::Temp {
-                        colors.secondary
-                    } else {
-                        colors.dim
-                    },
-                    dashed: true,
-                });
-            }
-            let cursor_value = if effective == Stage::Sun {
-                Some(
-                    astro::solar_elevation(date, app.active_city(), app.cursor_fraction() as f64)
-                        as f32,
-                )
-            } else {
-                data.hour(day, app.cursor_fraction().floor() as u32)
-                    .map(|p| display_value(stage_value(p, effective), effective, app.units()))
-            };
-            let cursor = cursor_value.map(|v| (app.cursor_fraction() / 24.0, v));
-            // Axis labels decide the plot width: a four-digit pressure label is
-            // three cells wider than a temperature label and must not push the
-            // chart past the panel border.
-            let labels = if effective == Stage::Dir {
-                direction_axis_labels(chart_h)
-            } else {
-                let mut labels = Vec::new();
-                for r in 0..chart_h {
-                    let value =
-                        max - (max - min) * r as f32 / (chart_h.saturating_sub(1).max(1)) as f32;
-                    if effective == Stage::Press {
-                        labels.push(format!("{value:>5.1}{unit} ┤"));
-                    } else {
-                        labels.push(format!("{value:>4.0}{unit} ┤"));
-                    }
-                }
-                labels
-            };
-            let pad = labels
-                .first()
-                .map(|l| UnicodeWidthStr::width(l.as_str()))
-                .unwrap_or(7);
-            let chart_w = width.saturating_sub(pad).max(8);
-            let cells = if effective == Stage::Dir {
-                chart::direction(
-                    &values,
-                    chart_w,
-                    chart_h,
-                    app.reveal(),
-                    cursor,
-                    colors.accent,
-                    stage_color(effective, colors),
-                    ascii,
-                )
-            } else {
-                chart::bezier(
-                    &series,
-                    chart_w,
-                    chart_h,
-                    min,
-                    max,
-                    app.reveal(),
-                    cursor,
-                    colors.accent,
-                    (effective == Stage::Sun).then_some((0.0, colors.dim)),
-                    ascii,
-                )
-            };
-            let axis = chart::axis(chart_w, ascii);
-            body.extend(cells_to_lines(cells, labels, &axis, colors));
+            let (chart_lines, pad, chart_w) =
+                stage_chart_lines(app, data, colors, width, chart_h, &chart);
+            body.extend(chart_lines);
 
             if show_ribbon {
                 ribbon = hourly_ribbon(
@@ -1859,6 +1931,7 @@ fn draw_stage(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
                         plot_w: chart_w,
                         pad,
                         full: full_hours,
+                        sky: true,
                     },
                     colors,
                 );
@@ -1939,6 +2012,202 @@ fn cells_to_lines(
         Style::default().fg(colors.dim),
     )));
     out
+}
+
+struct StageChartData {
+    stage: Stage,
+    date: NaiveDate,
+    values: Vec<f32>,
+    second: Option<Vec<f32>>,
+    min: f32,
+    max: f32,
+    unit: &'static str,
+}
+
+/// Build the 24-hour series a stage page plots. Shared by the full stage page
+/// and the compact preview on `DETAILS`, so both always agree on units,
+/// ranges, and the dashed comparison line.
+fn stage_chart_data(
+    app: &App,
+    data: &WeatherData,
+    stage: Stage,
+    day: usize,
+    date: NaiveDate,
+) -> StageChartData {
+    if stage == Stage::Sun {
+        let values: Vec<f32> = (0..24)
+            .map(|h| astro::solar_elevation(date, app.active_city(), h as f64) as f32)
+            .collect();
+        let peak = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        return StageChartData {
+            stage,
+            date,
+            values,
+            second: None,
+            min: -20.0,
+            max: (peak + 12.0).max(25.0),
+            unit: "°",
+        };
+    }
+    // Charts plot in display units, not the raw API units, so the axis, curve,
+    // cursor, and readout all agree when the user switches to imperial.
+    let convert = |v: f32| display_value(v, stage, app.units());
+    let values: Vec<f32> = (0..24)
+        .map(|h| {
+            convert(
+                data.hour(day, h)
+                    .map(|p| stage_value(p, stage))
+                    .unwrap_or(f32::NAN),
+            )
+        })
+        .collect();
+    let second: Option<Vec<f32>> = match stage {
+        Stage::Temp => Some(
+            (0..24)
+                .map(|h| convert(data.hour(day, h).map(|p| p.feels).unwrap_or(f32::NAN)))
+                .collect(),
+        ),
+        Stage::Wind => Some(
+            (0..24)
+                .map(|h| convert(data.hour(day, h).map(|p| p.gust).unwrap_or(f32::NAN)))
+                .collect(),
+        ),
+        _ => None,
+    };
+    let (min, max, unit) = stage_range(&values, second.as_deref(), stage, app.units());
+    StageChartData {
+        stage,
+        date,
+        values,
+        second,
+        min,
+        max,
+        unit,
+    }
+}
+
+fn stage_cursor_value(
+    app: &App,
+    data: &WeatherData,
+    stage: Stage,
+    day: usize,
+    date: NaiveDate,
+) -> Option<f32> {
+    if stage == Stage::Sun {
+        Some(astro::solar_elevation(date, app.active_city(), app.cursor_fraction() as f64) as f32)
+    } else {
+        data.hour(day, app.cursor_fraction().floor() as u32)
+            .map(|p| display_value(stage_value(p, stage), stage, app.units()))
+    }
+}
+
+/// Plot one stage in a given rectangle and return the lines plus the gutter and
+/// plot widths, which the hourly ribbon needs to line up underneath.
+fn stage_chart_lines(
+    app: &App,
+    data: &WeatherData,
+    colors: Palette,
+    width: usize,
+    chart_h: usize,
+    chart: &StageChartData,
+) -> (Vec<Line<'static>>, usize, usize) {
+    let ascii = app.config.ascii;
+    let stage = chart.stage;
+    let date = chart.date;
+    let mut series = vec![Series {
+        values: &chart.values,
+        color: stage_color(stage, colors),
+        dashed: false,
+    }];
+    if let Some(second) = &chart.second {
+        series.push(Series {
+            values: second,
+            color: if stage == Stage::Temp {
+                colors.secondary
+            } else {
+                colors.dim
+            },
+            dashed: true,
+        });
+    }
+    let cursor_value = stage_cursor_value(app, data, stage, app.selected_day, date);
+    let cursor = cursor_value.map(|v| (app.cursor_fraction() / 24.0, v));
+    // Axis labels decide the plot width: a four-digit pressure label is three
+    // cells wider than a temperature label and must not push the chart past
+    // the panel border.
+    let labels = if stage == Stage::Dir {
+        direction_axis_labels(chart_h)
+    } else {
+        let mut labels = Vec::new();
+        for r in 0..chart_h {
+            let value = chart.max
+                - (chart.max - chart.min) * r as f32 / (chart_h.saturating_sub(1).max(1)) as f32;
+            if stage == Stage::Press {
+                labels.push(format!("{value:>5.1}{} ┤", chart.unit));
+            } else {
+                labels.push(format!("{value:>4.0}{} ┤", chart.unit));
+            }
+        }
+        labels
+    };
+    let pad = labels
+        .first()
+        .map(|l| UnicodeWidthStr::width(l.as_str()))
+        .unwrap_or(7);
+    let chart_w = width.saturating_sub(pad).max(8);
+    let cells = if stage == Stage::Dir {
+        chart::direction(
+            &chart.values,
+            chart_w,
+            chart_h,
+            app.reveal(),
+            cursor,
+            colors.accent,
+            stage_color(stage, colors),
+            ascii,
+        )
+    } else {
+        chart::bezier(
+            &series,
+            chart_w,
+            chart_h,
+            chart.min,
+            chart.max,
+            app.reveal(),
+            cursor,
+            colors.accent,
+            (stage == Stage::Sun).then_some((0.0, colors.dim)),
+            ascii,
+        )
+    };
+    let axis = chart::axis(chart_w, ascii);
+    (cells_to_lines(cells, labels, &axis, colors), pad, chart_w)
+}
+
+/// The one-line sunrise/noon/sunset caption above the solar arc. The `DETAILS`
+/// metric column already shows rise and set; this adds solar noon for the
+/// engraved-instrument look the full `SUN` page has.
+fn sun_summary(app: &App, data: &WeatherData, day: usize, date: NaiveDate) -> String {
+    let sun = astro::sun_times(date, app.active_city());
+    let day_info = data.daily.get(day);
+    let rise = day_info
+        .and_then(|d| d.sunrise.clone())
+        .or(sun.sunrise)
+        .unwrap_or_else(|| "—".into());
+    let set = day_info
+        .and_then(|d| d.sunset.clone())
+        .or(sun.sunset)
+        .unwrap_or_else(|| "—".into());
+    let noon = astro::format_minutes(astro::solar_noon(date, app.active_city()));
+    format!(
+        "{} {}  ·  {} {}  ·  {} {}",
+        t(app.lang(), "SUNRISE"),
+        rise,
+        t(app.lang(), "NOON"),
+        noon,
+        t(app.lang(), "SUNSET"),
+        set
+    )
 }
 
 fn shade_color(shade: art::MoonShade, colors: Palette) -> Color {
@@ -2408,6 +2677,7 @@ struct RibbonSpec {
     plot_w: usize,
     pad: usize,
     full: bool,
+    sky: bool,
 }
 
 /// Numeric companion to the curve: the same 24h span, sampled every 2-4 hours
@@ -2424,6 +2694,7 @@ fn hourly_ribbon(
         plot_w,
         pad,
         full,
+        sky: show_sky,
     } = spec;
     let cursor = app.cursor_fraction();
     let date = app
@@ -2484,7 +2755,7 @@ fn hourly_ribbon(
         let lead = pad + plot_w.saturating_sub(slot * *count) / 2;
         let mut hours = vec![Span::raw(" ".repeat(lead))];
         let mut values = vec![Span::raw(" ".repeat(lead))];
-        let mut sky = vec![Span::raw(" ".repeat(lead))];
+        let mut sky = show_sky.then(|| vec![Span::raw(" ".repeat(lead))]);
         for i in 0..*count {
             let hour = start + i as u32 * step;
             if hour > 23 {
@@ -2499,24 +2770,28 @@ fn hourly_ribbon(
                 slot_center(&value_at(hour), slot),
                 Style::default().fg(if active { colors.accent } else { colors.text }),
             ));
-            // A sky line under the numbers: three ASCII cells per sampled
-            // hour, so the ribbon says what the weather is doing, not just
-            // how warm it gets.
-            let cond = data.hour(day, hour).map(|p| Condition::from_code(p.code));
-            let is_day = astro::solar_elevation(date, app.active_city(), hour as f64) > 0.0;
-            let tag = cond.map(|c| art::condition_tag(c, is_day)).unwrap_or(" ? ");
-            sky.push(Span::styled(
-                slot_center(tag, slot),
-                Style::default().fg(match cond {
-                    Some(Condition::Clear) => colors.temp,
-                    Some(c) if c.is_wet() => colors.secondary,
-                    _ => colors.dim,
-                }),
-            ));
+            if let Some(sky) = sky.as_mut() {
+                // A sky line under the numbers: three ASCII cells per sampled
+                // hour, so the ribbon says what the weather is doing, not just
+                // how warm it gets.
+                let cond = data.hour(day, hour).map(|p| Condition::from_code(p.code));
+                let is_day = astro::solar_elevation(date, app.active_city(), hour as f64) > 0.0;
+                let tag = cond.map(|c| art::condition_tag(c, is_day)).unwrap_or(" ? ");
+                sky.push(Span::styled(
+                    slot_center(tag, slot),
+                    Style::default().fg(match cond {
+                        Some(Condition::Clear) => colors.temp,
+                        Some(c) if c.is_wet() => colors.secondary,
+                        _ => colors.dim,
+                    }),
+                ));
+            }
         }
         out.push(Line::from(hours));
         out.push(Line::from(values));
-        out.push(Line::from(sky));
+        if let Some(sky) = sky {
+            out.push(Line::from(sky));
+        }
     }
     out
 }
@@ -2771,14 +3046,13 @@ fn stage_readout(app: &App, stage: Stage, day: usize, width: usize) -> String {
             let avg = data.mean_temp_for_day(day);
             let counts = data.day_hours(day).count();
             format!(
-                "  ● {}  {} {}/{}  {}  {}",
+                "  ● {}  {} {}  ·  {}/24 {}",
                 app.cursor_label(),
                 t(app.lang(), "AVG"),
-                counts,
-                t(app.lang(), "HOURS SHOWN"),
                 avg.map(|v| temp(v, app.units()))
                     .unwrap_or_else(|| "—".into()),
-                t(app.lang(), "DAY")
+                counts,
+                t(app.lang(), "HOURS SHOWN")
             )
         }
         Stage::Details => String::new(),
@@ -2982,7 +3256,7 @@ fn draw_forecast(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         app.config.ascii,
         format!(" {} ", t(app.lang(), "7-DAY OUTLOOK")),
         colors.accent,
-        colors.dim,
+        colors,
     );
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -3381,9 +3655,22 @@ fn draw_present_footer(
     f.render_widget(Paragraph::new(line), area);
 }
 
+/// Blank an area back to the theme background. `Clear` would reset cells to
+/// the terminal default and punch a hole in the GitHub surface.
+fn clear_area(f: &mut Frame, area: Rect, color: Color) {
+    let area = area.intersection(f.area());
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = &mut f.buffer_mut()[(x, y)];
+            cell.set_symbol(" ");
+            cell.set_style(Style::default().bg(color));
+        }
+    }
+}
+
 fn draw_overlay(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     if app.overlay != Overlay::None {
-        f.render_widget(Clear, area);
+        clear_area(f, area, colors.bg);
     }
     match app.overlay {
         Overlay::None => {}
@@ -3407,12 +3694,12 @@ fn overlay_rect(area: Rect, w: u16, h: u16) -> Rect {
 
 fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 80, 30);
-    f.render_widget(Clear, rect);
+    clear_area(f, rect, colors.surface);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "HELP")),
         colors.accent,
-        colors.accent,
+        colors,
     );
     let inner = block.inner(rect);
     f.render_widget(block, rect);
@@ -3497,12 +3784,12 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
 
 fn draw_settings(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 74, 20);
-    f.render_widget(Clear, rect);
+    clear_area(f, rect, colors.surface);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "SETTINGS")),
         colors.accent,
-        colors.accent,
+        colors,
     );
     let inner = block.inner(rect);
     f.render_widget(block, rect);
@@ -3592,12 +3879,12 @@ fn settings_items(app: &App) -> Vec<(String, String)> {
 fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let height = (app.config.cities.len() as u16 + 7).min(30);
     let rect = overlay_rect(area, 108, height);
-    f.render_widget(Clear, rect);
+    clear_area(f, rect, colors.surface);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "CITY BOARD")),
         colors.accent,
-        colors.accent,
+        colors,
     );
     let inner = block.inner(rect);
     f.render_widget(block, rect);
@@ -3682,12 +3969,12 @@ fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
 
 fn draw_search(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let rect = overlay_rect(area, 76, 16);
-    f.render_widget(Clear, rect);
+    clear_area(f, rect, colors.surface);
     let block = panel_block(
         app.config.ascii,
         format!(" {} ", t(app.lang(), "CITY SEARCH")),
         colors.accent,
-        colors.accent,
+        colors,
     );
     let inner = block.inner(rect);
     f.render_widget(block, rect);
@@ -3749,37 +4036,38 @@ fn draw_search(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn panel<'a>(app: &App, title: &'a str, accent: Color, dim: Color) -> Block<'a> {
-    panel_block(app.config.ascii, format!(" {title} "), accent, dim)
+fn panel(app: &App, title: &str, accent: Color, colors: Palette) -> Block<'static> {
+    panel_block(app.config.ascii, format!(" {title} "), accent, colors)
 }
 
-fn panel_block(ascii: bool, title: String, accent: Color, dim: Color) -> Block<'static> {
+fn panel_block(ascii: bool, title: String, accent: Color, colors: Palette) -> Block<'static> {
     Block::default()
         .borders(Borders::ALL)
         .border_set(theme::border_set(ascii))
-        .border_style(Style::default().fg(dim))
+        .border_style(Style::default().fg(colors.border))
+        .style(Style::default().bg(colors.surface).fg(colors.text))
         .title(Line::from(Span::styled(
             title,
             Style::default().fg(accent).add_modifier(Modifier::BOLD),
         )))
 }
 
-fn draw_too_small(f: &mut Frame, area: Rect) {
+fn draw_too_small(f: &mut Frame, area: Rect, colors: Palette) {
     let text = vec![
         Line::from(Span::styled(
             "RUSTORM",
             Style::default()
-                .fg(Color::Rgb(103, 232, 249))
+                .fg(colors.accent)
                 .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         Line::from(Span::styled(
             "TERMINAL TOO SMALL",
-            Style::default().fg(Color::Rgb(251, 191, 36)),
+            Style::default().fg(colors.temp),
         )),
         Line::from(Span::styled(
             format!("RESIZE TO 80×24  ·  NOW {}×{}", area.width, area.height),
-            Style::default().fg(Color::Rgb(100, 116, 139)),
+            Style::default().fg(colors.dim),
         )),
     ];
     f.render_widget(Paragraph::new(text).alignment(Alignment::Center), area);
@@ -5120,6 +5408,88 @@ mod tests {
     }
 
     #[test]
+    fn theme_is_fixed_github_dark() {
+        let dawn = Palette::for_hour(6);
+        let night = Palette::for_hour(21);
+        assert_eq!(dawn.accent, night.accent);
+        assert_eq!(dawn.bg, Color::Rgb(13, 17, 23));
+        assert_eq!(dawn.surface, Color::Rgb(22, 27, 34));
+        assert_eq!(dawn.border, Color::Rgb(48, 54, 61));
+        assert_eq!(dawn.accent, Color::Rgb(88, 166, 255));
+
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        let mut app = demo_app();
+        app.config.animations = false;
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        terminal.draw(|f| draw(f, &app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        // The gutter between the NOW and DETAILS panels keeps the page
+        // background, while panel interiors sit on the raised surface.
+        assert_eq!(buffer[(28, 10)].style().bg, Some(dawn.bg));
+        assert_eq!(buffer[(2, 10)].style().bg, Some(dawn.surface));
+        assert_eq!(buffer[(2, 1)].style().bg, Some(dawn.surface));
+    }
+
+    #[test]
+    fn details_preview_fills_the_panel_with_the_stage_page() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        app.stage_changed = Instant::now();
+        app.config.animations = false;
+        let lines = details_body(&app, colors, 87, 16);
+        assert_eq!(lines.len(), 16);
+        let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
+        assert!(text.contains("READOUT · 24H TEMPERATURE"), "{text}");
+        assert!(text.contains("00h"), "axis missing: {text}");
+        assert!(text.contains("00    02"), "ribbon missing: {text}");
+        // The readout speaks with the demo's current observation, which moves
+        // with the clock. Assert the structure, not a frozen temperature.
+        let readout = line_text(&lines[lines.len() - 2]);
+        assert!(readout.contains("FEELS"), "readout missing: {readout:?}");
+        assert!(
+            readout.contains(&app.cursor_label()),
+            "readout lost its cursor label: {readout:?}"
+        );
+        let last = line_text(lines.last().expect("preview"));
+        assert!(last.contains("00h"), "scrubber missing: {last:?}");
+        for line in &lines {
+            assert!(
+                width_of(&line_text(line)) <= 87,
+                "{:?} wider than 87",
+                line_text(line)
+            );
+        }
+    }
+
+    #[test]
+    fn details_preview_covers_every_rotating_stage() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        app.config.animations = false;
+        for (index, stage) in Stage::READOUT.iter().enumerate() {
+            app.stage_changed = Instant::now() - Duration::from_secs(index as u64 * 15 + 1);
+            let lines = details_body(&app, colors, 87, 16);
+            assert_eq!(lines.len(), 16, "{stage:?}");
+            let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
+            assert!(
+                text.contains(&t(Lang::En, stage_title(*stage))),
+                "{stage:?}: {text}"
+            );
+            let last = line_text(lines.last().expect("preview"));
+            assert!(!last.trim().is_empty(), "{stage:?} leaves an empty bottom");
+            for line in &lines {
+                assert!(
+                    width_of(&line_text(line)) <= 87,
+                    "{stage:?}: {:?} wider than 87",
+                    line_text(line)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn details_readout_rotates_through_every_metric() {
         let mut app = demo_app();
         let colors = Palette::for_hour(12);
@@ -5129,7 +5499,10 @@ mod tests {
             assert!(!lines.is_empty());
             let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
             assert!(text.contains("READOUT"), "{text}");
-            assert!(text.contains(stage.label()), "{stage:?}: {text}");
+            assert!(
+                text.contains(&t(Lang::En, stage_title(*stage))),
+                "{stage:?}: {text}"
+            );
             for line in &lines {
                 assert!(
                     width_of(&line_text(line)) <= 89,
@@ -5186,8 +5559,16 @@ mod tests {
         assert_eq!(strip.highlight, Some(0));
         let lines = render_details_strip(&strip, 53, colors);
         let ruler = line_text(&lines[1]);
-        assert!(ruler.contains("10"), "{ruler}");
-        assert!(ruler.contains("16"), "{ruler}");
+        // The demo week rolls with the wall clock; assert the ends rather than
+        // hard-coding today's date.
+        assert!(
+            ruler.contains(&data.daily[0].date.day().to_string()),
+            "{ruler}"
+        );
+        assert!(
+            ruler.contains(&data.daily[6].date.day().to_string()),
+            "{ruler}"
+        );
         let current = lines[0]
             .spans
             .iter()

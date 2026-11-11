@@ -14,27 +14,27 @@ Demo data at 120×40:
 ```
 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                   Beijing, CN  ·  39.90°N 116.41°E ║
-║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-10 · 19:43 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-10 · 20:23 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
 │             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
 │            /    \        │ │  CURRENT CONDITIONS · TUE 10                                                [i] NUMBERS │
-│            \    /        │ │                                                                                         │
-│             `--'         │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
-│                          │ │  ● AQI   54        MODERATE                   ● SUN   06:53 → 17:04                     │
-│   ████      ████ ██      │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
-│      █      █    █ █     │ │  ● FEELS 1.7°C     ▼1.8°                      ● UV    0.0       LOW                     │
-│   ████      ████ ██      │ │  ● WIND  7 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
-│      █      █  █         │ │  ● GUSTS 16 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
-│   ████  ██  ████         │ │                                                                                         │
-│          CLEAR           │ │  ▌ READOUT · TEMP °C ─────────────────────────────────────────────────────── 1/11  14s  │
-│       FEELS 1.7°C        │ │  ● 19:43  3.6°C  FEELS 1.7°C  WIND E 7 km/h                                             │
-│                          │ │                                                                                         │
-│  H 14°   L 3°   HUM 58%  │ │   1  2  2  4  5  6  8  9 10 11 12 12 12 11 10  9  8  6  5  4  2  2  1  1                │
-│       WIND 7 km/h        │ │  00       03       06       09       12       15       18 19    21    23                │
-│                          │ │  AVG 6.3°C · HIGH 13.9°C · LOW 2.9°C · HUM 58%                                          │
-│  GOOD EVENING  ·  19:43  │ │                                                                                         │
-│                          │ │                                                                                         │
+│            \    /        │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
+│             `--'         │ │  ● AQI   54        MODERATE                   ● SUN   06:53 → 17:04                     │
+│                          │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
+│   ████      █  █ ██      │ │  ● FEELS 0.1°C     ▼2.3°                      ● UV    0.0       LOW                     │
+│      █      █  █ █ █     │ │  ● WIND  8 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
+│   ████      ████ ██      │ │  ● GUSTS 17 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
+│   █            █         │ │  ▌ READOUT · 24H TEMPERATURE ─────────────────────────────────────────────── 1/11  14s  │
+│   ████  ██     █         │ │  15° ┤                       ⢀⣀⣀⣀⣀⣠⡤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢤⣠⣀⣀⣀⣀⣀              ┊            │
+│          CLEAR           │ │   5° ┤  ⢀⣀⣀⣀⣀⣀⣀⣠⠤⣤⡤⢤⣴⡒⠲⠶⠖⠫⠟⠋⠙⠛⠂⠈⠉                         ⠐⠒⠊⠩⠭⠍⢉⣓⡒⢒⣲⠶⠤⣤⡤⢤⣤◆⣀⣀⣀⣀⣀⣀      │
+│       FEELS 0.1°C        │ │  -5° ┤⠉⠙⠛⠂⠈⠉⠁⠈⠉⠁⠈⠁                                                        ⠉┊⠈⠉⠁⠐⠒⠊⠙⠛⠋⠩⠭⠍│
+│                          │ │       00h─────────────────06h──────────────────12h─────────────────18h───────────────24h│
+│  H 14°   L 2°   HUM 58%  │ │              00    02    04    06    08    10    12    14    16    18    20    22       │
+│       WIND 8 km/h        │ │              1°    2°    5°    8°   10°   12°   12°   10°    8°    5°    2°    1°       │
+│                          │ │              *     *     *     *    (c)   (c)   (c)   (c)   (c)   (c)    *     *        │
+│  GOOD EVENING  ·  20:23  │ │  ● 20:23  2.4°C  FEELS 0.1°C  WIND E 8 km/h                                             │
+│                          │ │  00h──────────06h───────────12h──────────18h──●─────24h                                 │
 └──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌ 7-DAY OUTLOOK ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -65,12 +65,13 @@ Demo data at 120×40:
 - Twelve stages: `DETAILS`, `TEMP`, `RAIN`, `WIND`, `DIR`, `MOON`, `SUN`,
   `AIR`, `UV`, `VIS`, `PRESS`, and `WEEK`. `DETAILS` is the default page: two
   labelled columns group AQI, PM2.5, feels-like, wind and gusts beside sun,
-  moon, UV, visibility and pressure. A numeric readout below them walks the
-  tab order every 15 seconds (adjustable in Settings): each metric shows its
-  whole day (or the week, on `WEEK`), with the cursor hour brightened and
-  distant hours fading toward the panel, plus the day-level numbers
-  underneath. `WEEK` is a seven-day mean-temperature curve with high/low
-  guides and a per-day cursor.
+  moon, UV, visibility and pressure. The space below them is a live stage
+  preview that rotates every 15 seconds (adjustable in Settings) through the
+  same eleven metrics: the full curve and axis, the hourly ribbon with sky
+  tags, the cursor readout, and the scrubber from the dedicated stage page.
+  `WEEK` swaps in its seven-day curve and daily readout. On short panels the
+  preview falls back to an all-day numeric strip, with the cursor hour
+  brightened and distant hours fading toward the panel.
 - Every stage has a second page toggled with `i` or `v`. It is standalone and
   full-screen, not a table under the chart: the header, the NOW column, and the
   outlook give way to one wide sheet. `DIR` turns this page into a `COMPASS`
@@ -108,6 +109,10 @@ Demo data at 120×40:
 - Cached data per city/provider. If a refresh fails, the last snapshot stays on
   screen and is marked stale.
 - Plain ASCII mode for terminals or fonts without box-drawing/braille glyphs.
+- A fixed GitHub-dark blue-grey theme: layered `#0d1117` and `#161b22`
+  surfaces, quiet `#30363d` borders, primer-blue accents, and a full-screen
+  background fill. The palette no longer shifts with the time of day, so the
+  dashboard stays consistent from dawn to night.
 
 ## Install and run
 

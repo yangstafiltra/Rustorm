@@ -5,6 +5,9 @@ use crate::model::AqiCategory;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
+    pub bg: Color,
+    pub surface: Color,
+    pub border: Color,
     pub accent: Color,
     pub secondary: Color,
     pub temp: Color,
@@ -21,28 +24,34 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn for_hour(hour: u32) -> Self {
-        let (accent, secondary) = match hour {
-            5..=7 => (Color::Rgb(253, 164, 175), Color::Rgb(251, 191, 36)),
-            8..=17 => (Color::Rgb(103, 232, 249), Color::Rgb(56, 189, 248)),
-            18..=20 => (Color::Rgb(251, 146, 60), Color::Rgb(253, 186, 116)),
-            _ => (Color::Rgb(129, 140, 248), Color::Rgb(56, 189, 248)),
-        };
+    /// GitHub's dark palette: layered blue-grey surfaces, quiet borders, and
+    /// the primer blue as the single accent. The theme is deliberately fixed
+    /// around the clock so the dashboard reads as a tool, not a mood ring.
+    pub const fn github_dark() -> Self {
         Self {
-            accent,
-            secondary,
-            temp: Color::Rgb(251, 191, 36),
-            hot: Color::Rgb(251, 146, 60),
-            text: Color::Rgb(226, 232, 240),
-            dim: Color::Rgb(100, 116, 139),
-            good: Color::Rgb(74, 222, 128),
-            moderate: Color::Rgb(250, 204, 21),
-            sensitive: Color::Rgb(251, 146, 60),
-            unhealthy: Color::Rgb(248, 113, 113),
-            very_unhealthy: Color::Rgb(192, 132, 252),
-            hazardous: Color::Rgb(127, 29, 29),
-            panel: Color::Rgb(148, 163, 184),
+            bg: Color::Rgb(13, 17, 23),
+            surface: Color::Rgb(22, 27, 34),
+            border: Color::Rgb(48, 54, 61),
+            accent: Color::Rgb(88, 166, 255),
+            secondary: Color::Rgb(57, 197, 207),
+            temp: Color::Rgb(227, 179, 65),
+            hot: Color::Rgb(219, 109, 40),
+            text: Color::Rgb(201, 209, 217),
+            dim: Color::Rgb(139, 148, 158),
+            good: Color::Rgb(63, 185, 80),
+            moderate: Color::Rgb(210, 153, 34),
+            sensitive: Color::Rgb(219, 109, 40),
+            unhealthy: Color::Rgb(248, 81, 73),
+            very_unhealthy: Color::Rgb(188, 140, 255),
+            hazardous: Color::Rgb(182, 35, 36),
+            panel: Color::Rgb(125, 133, 144),
         }
+    }
+
+    /// Kept for call sites that used to vary the accent by time of day. The
+    /// hour is ignored now; the fixed palette keeps every screen consistent.
+    pub fn for_hour(_hour: u32) -> Self {
+        Self::github_dark()
     }
 
     pub fn aqi(self, cat: AqiCategory) -> Color {

@@ -149,6 +149,7 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "COMPASS" => "罗盘",
         "NEEDLE POINTS TO SOURCE" => "指针指向来风方向",
         "HOURS BY DIRECTION" => "各向小时数",
+        "HOURS SHOWN" => "有数据小时",
         "SPEED" => "风速",
         "AIR & WIND" => "空气与风",
         "SKY & LIGHT" => "天空与光",
