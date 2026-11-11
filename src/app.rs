@@ -303,6 +303,13 @@ impl App {
     pub const COMPASS_MS: f32 = 1100.0;
     /// How long the 7-day selection underline takes to slide.
     pub const DAY_SLIDE_MS: f32 = 260.0;
+    /// How long the stage takes to wipe in after the selected day changes. A
+    /// little longer than the underline so the eye follows the content, not
+    /// just the marker.
+    pub const DAY_WIPE_MS: f32 = 340.0;
+    /// How long the rotating `DETAILS` preview takes to wipe in after each
+    /// metric change. Kept short so the next metric is readable quickly.
+    pub const DETAILS_WIPE_MS: f32 = 420.0;
     /// The whole dashboard is wider than one panel, so its sweep gets longer.
     pub const WIPE_FULL_MS: f32 = 460.0;
 
@@ -370,6 +377,35 @@ impl App {
         )
     }
 
+    /// How far the rotating `DETAILS` preview has wiped in since the current
+    /// metric appeared. The phase repeats with the rotation period, so every
+    /// turn gets the same reveal even though `stage_changed` is not reset.
+    pub fn details_reveal(&self) -> f32 {
+        if let Some(v) = self.anim_override {
+            return ease_out(v.clamp(0.0, 1.0));
+        }
+        if !self.config.animations {
+            return 1.0;
+        }
+        let period_ms = self.config.details_rotate_secs.max(1) * 1000;
+        let elapsed = self.stage_changed.elapsed().as_millis() as u64 % period_ms;
+        ease_out((elapsed as f32 / Self::DETAILS_WIPE_MS).clamp(0.0, 1.0))
+    }
+
+    /// How far the stage has wiped in since the forecast day changed. The
+    /// 7-day underline uses its own faster clock; this one carries the content.
+    pub fn day_reveal(&self) -> f32 {
+        if let Some(v) = self.anim_override {
+            return ease_out(v.clamp(0.0, 1.0));
+        }
+        if !self.config.animations {
+            return 1.0;
+        }
+        ease_out(
+            (self.day_changed.elapsed().as_millis() as f32 / Self::DAY_WIPE_MS).clamp(0.0, 1.0),
+        )
+    }
+
     /// Slow loop for the NOW panel's weather icon. Wall-clock based so the
     /// twinkle does not speed up when the event loop switches to 60 fps.
     pub fn icon_frame(&self) -> usize {
@@ -406,10 +442,18 @@ impl App {
     }
 
     pub fn is_animating(&self) -> bool {
-        self.config.animations
-            && ((self.stage_changed.elapsed().as_millis() as f32) < Self::REVEAL_MS
-                || (self.compass_started.elapsed().as_millis() as f32) < Self::COMPASS_MS
-                || (self.day_changed.elapsed().as_millis() as f32) < Self::DAY_SLIDE_MS)
+        if !self.config.animations {
+            return false;
+        }
+        let period_ms = self.config.details_rotate_secs.max(1) * 1000;
+        let details_phase = (self.stage_changed.elapsed().as_millis() as u64 % period_ms) as f32;
+        let details_running = self.stage == Stage::Details
+            && !self.numbers_view()
+            && details_phase < Self::DETAILS_WIPE_MS;
+        details_running
+            || (self.stage_changed.elapsed().as_millis() as f32) < Self::REVEAL_MS
+            || (self.compass_started.elapsed().as_millis() as f32) < Self::COMPASS_MS
+            || (self.day_changed.elapsed().as_millis() as f32) < Self::DAY_WIPE_MS
     }
 
     pub fn drain(&mut self) {
@@ -1170,6 +1214,61 @@ mod tests {
         assert!(app.day_based());
         app.set_stage(Stage::Temp);
         assert!(!app.day_based());
+    }
+
+    #[test]
+    fn details_reveal_repeats_with_each_rotation() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            details_rotate_secs: 10,
+            ..Config::default()
+        });
+        app.config.animations = true;
+        app.compass_started = Instant::now() - Duration::from_secs(5);
+        app.day_changed = Instant::now() - Duration::from_secs(5);
+
+        // Just after a rotation boundary the preview is mid-wipe even though
+        // the stage itself has been open for a long time.
+        app.stage_changed = Instant::now() - Duration::from_secs(10) - Duration::from_millis(120);
+        assert_eq!(app.details_readout_index(), 1);
+        assert!(app.details_reveal() < 1.0);
+        assert!(app.is_animating());
+
+        // Later in the same rotation the wipe is done and the loop can idle.
+        app.stage_changed = Instant::now() - Duration::from_secs(12);
+        assert_eq!(app.details_reveal(), 1.0);
+        assert!(!app.is_animating());
+    }
+
+    #[test]
+    fn day_change_wipes_the_stage_for_its_whole_duration() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.config.animations = true;
+        app.set_stage(Stage::Temp);
+        app.stage_changed = Instant::now() - Duration::from_secs(5);
+        app.compass_started = Instant::now() - Duration::from_secs(5);
+        app.day_changed = Instant::now();
+        assert!(app.day_reveal() < 1.0);
+        assert!(app.is_animating());
+
+        app.day_changed = Instant::now() - Duration::from_millis(App::DAY_WIPE_MS as u64 + 40);
+        assert_eq!(app.day_reveal(), 1.0);
+        assert!(!app.is_animating());
+    }
+
+    #[test]
+    fn animation_override_freezes_the_new_wipes() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.config.animations = false;
+        app.anim_override = Some(0.5);
+        assert!(app.details_reveal() > 0.0 && app.details_reveal() < 1.0);
+        assert!(app.day_reveal() > 0.0 && app.day_reveal() < 1.0);
     }
 
     #[test]

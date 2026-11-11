@@ -219,152 +219,20 @@ pub fn condition_icon_anim(
     pad_block_to(&rows, width)
 }
 
-pub fn compass(deg: f32, ascii: bool, sweep: f32, compact: bool) -> Vec<String> {
-    let height = if compact { 5 } else { 7 };
-    let mut grid: Vec<Vec<char>> = (0..height).map(|_| vec![' '; 19]).collect();
-    let bar = if ascii { '-' } else { '─' };
-    let pipe = if ascii { '|' } else { '│' };
-    let slash = if ascii { '/' } else { '╱' };
-    let back = if ascii { '\\' } else { '╲' };
-    let mid = if compact { 2 } else { 3 };
-    let low = if compact { 3 } else { 5 };
-    let bottom = if compact { 4 } else { 6 };
-    put(&mut grid, 0, 6, ".- N -.");
-    put(&mut grid, 1, 3, "NW");
-    put(&mut grid, 1, 9, &pipe.to_string());
-    put(&mut grid, 1, 14, "NE");
-    put(&mut grid, mid, 2, "W");
-    put(&mut grid, mid, 16, "E");
-    put(&mut grid, low, 3, "SW");
-    put(&mut grid, low, 9, &pipe.to_string());
-    put(&mut grid, low, 14, "SE");
-    put(&mut grid, bottom, 6, "'- S -'");
-    for col in 4..=8 {
-        put(&mut grid, mid, col, &bar.to_string());
+/// How many crossbars the F-shaped wind barb carries. The scale is monotonic
+/// in wind speed: even calm air keeps a readable F, and every stronger band
+/// earns another bar.
+fn wind_barb_bars(speed_kmh: f32) -> usize {
+    if !speed_kmh.is_finite() {
+        return 2;
     }
-    for col in 10..=14 {
-        put(&mut grid, mid, col, &bar.to_string());
+    match speed_kmh {
+        v if v < 6.0 => 2,
+        v if v < 20.0 => 3,
+        v if v < 39.0 => 4,
+        v if v < 62.0 => 5,
+        _ => 6,
     }
-    put(&mut grid, mid, 9, if ascii { "+" } else { "●" });
-    if !compact {
-        put(&mut grid, 2, 7, &back.to_string());
-        put(&mut grid, 2, 9, &pipe.to_string());
-        put(&mut grid, 2, 11, &slash.to_string());
-        put(&mut grid, 4, 7, &slash.to_string());
-        put(&mut grid, 4, 9, &pipe.to_string());
-        put(&mut grid, 4, 11, &back.to_string());
-    }
-
-    // The dial sweeps clockwise from north and settles on the wind's
-    // destination, so the first seconds after launch feel like calibration.
-    let target = compass_slot(deg);
-    let idx = if sweep >= 1.0 {
-        target
-    } else {
-        ((sweep.clamp(0.0, 1.0) * (8 + target) as f32).floor() as usize) % 8
-    };
-    // Leave a dotted wake behind the moving needle while the dial calibrates.
-    // Empty cells only, so cardinal labels and spokes stay readable.
-    if sweep < 1.0 {
-        let slots: [(usize, usize); 8] = if compact {
-            [
-                (1, 9),
-                (1, 11),
-                (2, 14),
-                (3, 11),
-                (3, 9),
-                (3, 7),
-                (2, 4),
-                (1, 7),
-            ]
-        } else {
-            [
-                (1, 9),
-                (1, 11),
-                (3, 14),
-                (5, 11),
-                (5, 9),
-                (5, 7),
-                (3, 4),
-                (1, 7),
-            ]
-        };
-        let dot = if ascii { "." } else { "·" };
-        for &(r, c) in slots.iter().take(idx + 1) {
-            if grid[r][c] == ' ' {
-                put(&mut grid, r, c, dot);
-            }
-        }
-    }
-    let arrow = if ascii {
-        ['^', '^', '>', 'v', 'v', 'v', '<', '^'][idx]
-    } else {
-        ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][idx]
-    };
-    if compact {
-        // Five rows keep every compass point while leaving room for the
-        // readings below the dial. Diagonals sit beside their labels.
-        match idx {
-            0 => put(&mut grid, 1, 9, &arrow.to_string()),
-            1 => put(&mut grid, 1, 11, &arrow.to_string()),
-            2 => {
-                put(&mut grid, 2, 14, &arrow.to_string());
-                for col in 10..=13 {
-                    put(&mut grid, 2, col, &bar.to_string());
-                }
-            }
-            3 => put(&mut grid, 3, 11, &arrow.to_string()),
-            4 => put(&mut grid, 3, 9, &arrow.to_string()),
-            5 => put(&mut grid, 3, 7, &arrow.to_string()),
-            6 => {
-                put(&mut grid, 2, 4, &arrow.to_string());
-                for col in 5..=8 {
-                    put(&mut grid, 2, col, &bar.to_string());
-                }
-            }
-            _ => put(&mut grid, 1, 7, &arrow.to_string()),
-        }
-    } else {
-        match idx {
-            0 => {
-                put(&mut grid, 1, 9, &arrow.to_string());
-                put(&mut grid, 2, 9, &pipe.to_string());
-            }
-            1 => {
-                put(&mut grid, 1, 11, &arrow.to_string());
-                put(&mut grid, 2, 10, &slash.to_string());
-            }
-            2 => {
-                put(&mut grid, 3, 14, &arrow.to_string());
-                for col in 10..=13 {
-                    put(&mut grid, 3, col, &bar.to_string());
-                }
-            }
-            3 => {
-                put(&mut grid, 5, 11, &arrow.to_string());
-                put(&mut grid, 4, 10, &back.to_string());
-            }
-            4 => {
-                put(&mut grid, 5, 9, &arrow.to_string());
-                put(&mut grid, 4, 9, &pipe.to_string());
-            }
-            5 => {
-                put(&mut grid, 5, 7, &arrow.to_string());
-                put(&mut grid, 4, 8, &slash.to_string());
-            }
-            6 => {
-                put(&mut grid, 3, 4, &arrow.to_string());
-                for col in 5..=8 {
-                    put(&mut grid, 3, col, &bar.to_string());
-                }
-            }
-            _ => {
-                put(&mut grid, 1, 7, &arrow.to_string());
-                put(&mut grid, 2, 8, &back.to_string());
-            }
-        }
-    }
-    grid.iter().map(|r| r.iter().collect()).collect()
 }
 
 /// Braille dot bit for each sub-cell, indexed row-then-column.
@@ -374,10 +242,14 @@ const BRAILLE_BITS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0
 /// a 2×4 dot grid per cell, so a circle stays circular in a terminal cell.
 /// `sweep` animates the needle clockwise from north on first display, leaving
 /// a dotted calibration arc behind it.
-pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bool) -> Vec<String> {
-    if ascii {
-        return compass(deg, true, sweep, false);
-    }
+pub fn compass_rose(
+    deg: f32,
+    width: usize,
+    height: usize,
+    sweep: f32,
+    speed: f32,
+    ascii: bool,
+) -> Vec<String> {
     let width = width.max(15);
     let height = height.max(7);
     let dw = width * 2;
@@ -385,7 +257,8 @@ pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bo
     let cx = (dw as f32 - 1.0) / 2.0;
     let cy = (dh as f32 - 1.0) / 2.0;
     let radius = ((dw as f32).min(dh as f32) / 2.0 - 5.0).max(4.0);
-    let mut dots = vec![vec![false; dw]; dh];
+    let mut dial = vec![vec![false; dw]; dh];
+    let mut needle = vec![vec![false; dw]; dh];
     let point = |angle: f32, r: f32| (cx + angle.sin() * radius * r, cy - angle.cos() * radius * r);
 
     // Rim, then sixteen ticks. The cardinal ticks reach further in so the
@@ -393,14 +266,14 @@ pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bo
     for step in 0..1440 {
         let angle = step as f32 / 1440.0 * std::f32::consts::TAU;
         let (x, y) = point(angle, 1.0);
-        dot_plot(&mut dots, x, y);
+        dot_plot(&mut dial, x, y);
     }
     for tick in 0..16 {
         let angle = tick as f32 / 16.0 * std::f32::consts::TAU;
         let inner = if tick % 4 == 0 { 0.72 } else { 0.82 };
         let (x1, y1) = point(angle, inner);
         let (x2, y2) = point(angle, 0.95);
-        dot_line(&mut dots, x1, y1, x2, y2);
+        dot_line(&mut dial, x1, y1, x2, y2);
     }
 
     let target = deg.rem_euclid(360.0);
@@ -410,23 +283,34 @@ pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bo
         (sweep.clamp(0.0, 1.0) * (360.0 + target)) % 360.0
     };
     let theta = shown.to_radians();
-    let (tip_x, tip_y) = point(theta, 0.78);
-    dot_line(&mut dots, cx, cy, tip_x, tip_y);
-    for side in [-0.38_f32, 0.38] {
-        let barb = theta + std::f32::consts::PI + side;
+    // The F's stem points at the wind source. Crossbars sit on the clockwise
+    // side of the stem and multiply with the Beaufort band, so a gusty hour
+    // reads as a denser comb than a calm one.
+    let (tip_x, tip_y) = point(theta, 0.72);
+    dot_line(&mut needle, cx, cy, tip_x, tip_y);
+    let bars = wind_barb_bars(speed);
+    let gap = if ascii { 0.090 } else { 0.062 };
+    let arm = radius * 0.17;
+    for i in 0..bars {
+        let along = 0.72 - i as f32 * gap;
+        if along <= 0.16 {
+            break;
+        }
+        let (bx, by) = point(theta, along);
+        let barb = theta + std::f32::consts::FRAC_PI_2;
         dot_line(
-            &mut dots,
-            tip_x,
-            tip_y,
-            tip_x + barb.sin() * radius * 0.20,
-            tip_y - barb.cos() * radius * 0.20,
+            &mut needle,
+            bx,
+            by,
+            bx + barb.sin() * arm,
+            by - barb.cos() * arm,
         );
     }
-    let (tail_x, tail_y) = point(theta + std::f32::consts::PI, 0.20);
-    dot_line(&mut dots, cx, cy, tail_x, tail_y);
+    let (tail_x, tail_y) = point(theta + std::f32::consts::PI, 0.16);
+    dot_line(&mut needle, cx, cy, tail_x, tail_y);
     for dx in [-0.5_f32, 0.5] {
         for dy in [-0.5_f32, 0.5] {
-            dot_plot(&mut dots, cx + dx, cy + dy);
+            dot_plot(&mut needle, cx + dx, cy + dy);
         }
     }
     if sweep < 1.0 {
@@ -434,7 +318,7 @@ pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bo
         let mut angle = 0.0;
         while angle < limit {
             let (x, y) = point(angle.to_radians(), 0.50);
-            dot_plot(&mut dots, x, y);
+            dot_plot(&mut dial, x, y);
             angle += 7.0;
         }
     }
@@ -443,15 +327,39 @@ pub fn compass_rose(deg: f32, width: usize, height: usize, sweep: f32, ascii: bo
     for row in 0..height {
         let mut line = Vec::with_capacity(width);
         for col in 0..width {
-            let mut bits = 0u8;
+            let mut dial_bits = 0u8;
+            let mut needle_bits = 0u8;
             for (r, row_bits) in BRAILLE_BITS.iter().enumerate() {
                 for (c, bit) in row_bits.iter().enumerate() {
-                    if dots[row * 4 + r][col * 2 + c] {
-                        bits |= *bit;
+                    let y = row * 4 + r;
+                    let x = col * 2 + c;
+                    if dial[y][x] {
+                        dial_bits |= *bit;
+                    }
+                    if needle[y][x] {
+                        needle_bits |= *bit;
                     }
                 }
             }
-            line.push(char::from_u32(0x2800 + bits as u32).unwrap_or(' '));
+            if ascii {
+                // A cell cannot show braille, so map the dial to a dotted
+                // texture and keep the barb itself solid. More dots in a
+                // cell means a denser glyph.
+                let ch = if needle_bits != 0 {
+                    '#'
+                } else {
+                    match dial_bits.count_ones() {
+                        0 => ' ',
+                        1..=2 => '.',
+                        3..=4 => '+',
+                        _ => '*',
+                    }
+                };
+                line.push(ch);
+            } else {
+                let bits = dial_bits | needle_bits;
+                line.push(char::from_u32(0x2800 + bits as u32).unwrap_or(' '));
+            }
         }
         rows.push(line);
     }
@@ -490,18 +398,6 @@ fn put_text(rows: &mut [Vec<char>], row: usize, col: usize, text: &str) {
     let start = col.saturating_sub(len / 2);
     for (offset, ch) in text.chars().enumerate() {
         if let Some(cell) = rows.get_mut(row).and_then(|r| r.get_mut(start + offset)) {
-            *cell = ch;
-        }
-    }
-}
-
-fn compass_slot(deg: f32) -> usize {
-    ((((deg % 360.0 + 360.0) % 360.0) + 180.0) / 45.0).round() as usize % 8
-}
-
-fn put(grid: &mut [Vec<char>], row: usize, col: usize, text: &str) {
-    for (i, ch) in text.chars().enumerate() {
-        if let Some(cell) = grid.get_mut(row).and_then(|r| r.get_mut(col + i)) {
             *cell = ch;
         }
     }
@@ -897,18 +793,83 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compass_keeps_a_fixed_grid_for_both_heights() {
+    fn compass_rose_keeps_the_requested_grid() {
         for ascii in [false, true] {
-            for compact in [false, true] {
+            for (width, height) in [(15, 7), (24, 10), (30, 14)] {
                 for deg in [0.0, 45.0, 90.0, 180.0, 275.0] {
-                    let rows = compass(deg, ascii, 1.0, compact);
-                    assert_eq!(rows.len(), if compact { 5 } else { 7 });
+                    let rows = compass_rose(deg, width, height, 1.0, 12.0, ascii);
+                    assert_eq!(rows.len(), height);
                     for row in rows {
-                        assert_eq!(row.chars().count(), 19);
+                        assert_eq!(row.chars().count(), width);
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn wind_barb_adds_bars_with_speed() {
+        let mut last = 0;
+        for speed in [0.0, 5.0, 10.0, 25.0, 45.0, 70.0, 120.0] {
+            let bars = wind_barb_bars(speed);
+            assert!(bars >= last, "{speed} km/h lost a bar");
+            assert!((2..=6).contains(&bars), "{speed} km/h -> {bars} bars");
+            last = bars;
+        }
+        assert!(wind_barb_bars(120.0) > wind_barb_bars(1.0));
+        assert_eq!(wind_barb_bars(f32::NAN), 2);
+    }
+
+    #[test]
+    fn wind_barb_points_at_the_source_and_arms_to_one_side() {
+        let count = |rows: &[String], range: std::ops::Range<usize>| {
+            rows[range]
+                .iter()
+                .flat_map(|row| row.chars())
+                .filter(|ch| *ch == '#')
+                .count()
+        };
+        let north = compass_rose(0.0, 30, 14, 1.0, 30.0, true);
+        let north_top = count(&north, 0..7);
+        let north_bottom = count(&north, 7..14);
+        assert!(
+            north_top > north_bottom,
+            "north: top={north_top} bottom={north_bottom}"
+        );
+        let south = compass_rose(180.0, 30, 14, 1.0, 30.0, true);
+        let south_top = count(&south, 0..7);
+        let south_bottom = count(&south, 7..14);
+        assert!(
+            south_bottom > south_top,
+            "south: top={south_top} bottom={south_bottom}"
+        );
+
+        // The crossbars are all on the clockwise side of the stem, which is
+        // what makes the needle read as an F rather than a cross.
+        let right = north
+            .iter()
+            .flat_map(|row| row.chars().skip(15))
+            .filter(|ch| *ch == '#')
+            .count();
+        let left = north
+            .iter()
+            .flat_map(|row| row.chars().take(15))
+            .filter(|ch| *ch == '#')
+            .count();
+        assert!(right > left, "north: left={left} right={right}");
+    }
+
+    #[test]
+    fn ascii_barb_gets_denser_with_wind() {
+        let count = |rows: &[String]| {
+            rows.iter()
+                .flat_map(|row| row.chars())
+                .filter(|ch| *ch == '#')
+                .count()
+        };
+        let calm = count(&compass_rose(0.0, 30, 14, 1.0, 2.0, true));
+        let gale = count(&compass_rose(0.0, 30, 14, 1.0, 100.0, true));
+        assert!(gale > calm, "calm={calm} gale={gale}");
     }
 
     #[test]
@@ -958,10 +919,20 @@ mod tests {
 
     #[test]
     fn compass_sweep_leaves_a_dotted_wake() {
-        let moving = compass(90.0, false, 0.5, false).join("\n");
-        let settled = compass(90.0, false, 1.0, false).join("\n");
-        assert!(moving.contains('·'));
-        assert!(!settled.contains('·'));
+        let dots = |text: &str| {
+            text.chars()
+                .filter(|ch| ('\u{2800}'..='\u{28ff}').contains(ch))
+                .map(|ch| (ch as u32 - 0x2800).count_ones() as usize)
+                .sum::<usize>()
+        };
+        let moving = compass_rose(90.0, 30, 14, 0.5, 12.0, false).join("\n");
+        let settled = compass_rose(90.0, 30, 14, 1.0, 12.0, false).join("\n");
+        assert!(
+            dots(&moving) > dots(&settled),
+            "moving={} settled={}",
+            dots(&moving),
+            dots(&settled)
+        );
     }
 
     #[test]

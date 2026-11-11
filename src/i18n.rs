@@ -147,7 +147,7 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "24H WIND" => "24小时风",
         "24H WIND DIRECTION" => "24小时风向",
         "COMPASS" => "罗盘",
-        "NEEDLE POINTS TO SOURCE" => "指针指向来风方向",
+        "F BARB POINTS TO SOURCE" => "F 形风羽指向来风方向",
         "HOURS BY DIRECTION" => "各向小时数",
         "HOURS SHOWN" => "有数据小时",
         "SPEED" => "风速",

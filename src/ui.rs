@@ -207,6 +207,7 @@ fn draw_numbers_panel(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     }
     lines.truncate(height);
     f.render_widget(Paragraph::new(lines), inner);
+    day_wipe(f, app, inner, colors);
 }
 
 fn draw_compact(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
@@ -676,6 +677,37 @@ fn clip_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
         }
     }
     out
+}
+
+/// Reveal a block left-to-right behind an accent edge. Used for the rotating
+/// `DETAILS` preview and for day changes inside a panel, where the full-screen
+/// wipe would repaint more than necessary.
+fn wipe_lines(
+    lines: Vec<Line<'static>>,
+    width: usize,
+    progress: f32,
+    colors: Palette,
+    ascii: bool,
+) -> Vec<Line<'static>> {
+    if progress >= 1.0 || width == 0 {
+        return lines;
+    }
+    let visible = ((width as f32 * progress.clamp(0.0, 1.0)).round() as usize).min(width);
+    let marker = if ascii { "|" } else { "┃" };
+    lines
+        .into_iter()
+        .map(|line| {
+            let mut spans = clip_spans(line.spans, visible);
+            let used: usize = spans.iter().map(|s| width_of(&s.content)).sum();
+            if visible < width {
+                if used < visible {
+                    spans.push(Span::raw(" ".repeat(visible - used)));
+                }
+                spans.push(Span::styled(marker, Style::default().fg(colors.accent)));
+            }
+            Line::from(spans)
+        })
+        .collect()
 }
 
 fn detail_cells(app: &App, data: &WeatherData, colors: Palette, wide: bool) -> Vec<DetailCell> {
@@ -1238,7 +1270,8 @@ fn details_readout(
         }
     }
     out.truncate(height);
-    out
+    let progress = app.details_reveal().min(app.day_reveal());
+    wipe_lines(out, width, progress, colors, app.config.ascii)
 }
 
 /// The heading for the embedded stage preview. It carries the rotating
@@ -1307,10 +1340,11 @@ fn details_stage_preview(
         return Vec::new();
     }
     let stage = app.details_readout_stage();
+    let progress = app.details_reveal().min(app.day_reveal());
     let mut out = vec![details_preview_header(app, colors, width)];
     let body_h = height.saturating_sub(1);
     if body_h == 0 {
-        return out;
+        return wipe_lines(out, width, progress, colors, app.config.ascii);
     }
     let Some(data) = app.active() else {
         let (text, color) = match app.errors.get(app.config.active).and_then(|e| e.as_ref()) {
@@ -1328,7 +1362,7 @@ fn details_stage_preview(
         let mut body = centered_block(vec![centered_note(&text, width, color)], body_h);
         out.append(&mut body);
         out.truncate(height);
-        return out;
+        return wipe_lines(out, width, progress, colors, app.config.ascii);
     };
     match stage {
         Stage::Moon => {
@@ -1360,7 +1394,7 @@ fn details_stage_preview(
         )),
     }
     out.truncate(height);
-    out
+    wipe_lines(out, width, progress, colors, app.config.ascii)
 }
 
 /// Chart stages in the preview keep the same ingredients as their full page.
@@ -1754,6 +1788,38 @@ fn draw_stage(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     if width < 20 || height < 8 {
         return;
     }
+    draw_stage_body(f, app, inner, colors);
+    day_wipe(f, app, inner, colors);
+}
+
+/// Wipe the stage content left-to-right after a day change. The underline in
+/// the 7-day strip starts moving at the same time; this reveals the panel the
+/// new date actually changed, instead of letting it pop under a sliding
+/// marker.
+fn day_wipe(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
+    let progress = app.day_reveal();
+    if progress >= 1.0 || area.width == 0 || area.height == 0 {
+        return;
+    }
+    let right = area.x + area.width;
+    let edge =
+        (area.x + (progress * area.width as f32).round() as u16).min(right.saturating_sub(1));
+    let blank = Style::default();
+    for y in area.y..area.y + area.height {
+        for x in edge..right {
+            f.buffer_mut().set_string(x, y, " ", blank);
+        }
+    }
+    let marker = if app.config.ascii { "|" } else { "┃" };
+    for y in area.y..area.y + area.height {
+        f.buffer_mut()
+            .set_string(edge, y, marker, Style::default().fg(colors.accent));
+    }
+}
+
+fn draw_stage_body(f: &mut Frame, app: &App, inner: Rect, colors: Palette) {
+    let width = inner.width as usize;
+    let height = inner.height as usize;
     if app.stage == Stage::Details {
         draw_details_stage(f, app, inner, colors);
         return;
@@ -4352,7 +4418,7 @@ fn compass_body(
         }
     }
 
-    let rose = art::compass_rose(dir, rose_w, rose_h, app.compass_sweep(), ascii);
+    let rose = art::compass_rose(dir, rose_w, rose_h, app.compass_sweep(), speed, ascii);
     let mut left: Vec<Line<'static>> = rose
         .iter()
         .map(|row| {
@@ -4364,7 +4430,7 @@ fn compass_body(
         .collect();
     if caption_h > 0 {
         left.push(Line::from(Span::styled(
-            center(t(lang, "NEEDLE POINTS TO SOURCE"), left_w),
+            center(t(lang, "F BARB POINTS TO SOURCE"), left_w),
             Style::default().fg(colors.dim),
         )));
     }
@@ -5475,6 +5541,7 @@ mod tests {
     fn details_readout_rotates_through_every_metric() {
         let mut app = demo_app();
         let colors = Palette::for_hour(12);
+        app.config.animations = false;
         for (index, stage) in Stage::READOUT.iter().enumerate() {
             app.stage_changed = Instant::now() - Duration::from_secs(index as u64 * 15 + 1);
             let lines = details_body(&app, colors, 89, 15);
@@ -5493,6 +5560,89 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn wipe_lines_reveals_a_prefix_and_draws_the_edge() {
+        let colors = Palette::for_hour(12);
+        let lines = vec![Line::from("abcdefghij"), Line::from("0123456789")];
+        let out = wipe_lines(lines, 10, 0.5, colors, false);
+        assert_eq!(line_text(&out[0]), "abcde┃");
+        assert_eq!(line_text(&out[1]), "01234┃");
+        let done = wipe_lines(vec![Line::from("abc")], 10, 1.0, colors, false);
+        assert_eq!(line_text(&done[0]), "abc");
+    }
+
+    #[test]
+    fn details_preview_wipes_on_each_rotation() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        app.config.animations = true;
+        app.day_changed = Instant::now() - Duration::from_secs(5);
+        app.stage_changed = Instant::now() - Duration::from_secs(15) - Duration::from_millis(60);
+        let lines = details_stage_preview(&app, colors, 87, 14);
+        assert!(
+            lines.iter().all(|line| line_text(line).contains('┃')),
+            "the rotating preview should carry the wipe edge"
+        );
+
+        app.stage_changed = Instant::now() - Duration::from_secs(16);
+        let lines = details_stage_preview(&app, colors, 87, 14);
+        assert!(
+            lines.iter().all(|line| !line_text(line).contains('┃')),
+            "the wipe should disappear once the metric has settled"
+        );
+    }
+
+    #[test]
+    fn day_wipe_blanks_the_right_of_the_edge() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        let mut app = demo_app();
+        app.config.animations = true;
+        app.anim_override = Some(0.5);
+        let colors = Palette::for_hour(12);
+        let backend = TestBackend::new(20, 5);
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        terminal
+            .draw(|f| {
+                for y in 0..5 {
+                    f.buffer_mut()
+                        .set_string(0, y, "xxxxxxxxxxxxxxxxxxxx", Style::default());
+                }
+                day_wipe(f, &app, Rect::new(0, 0, 20, 5), colors);
+            })
+            .expect("draw");
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(9, 2)].symbol(), "x");
+        assert_eq!(buffer[(10, 2)].symbol(), "┃");
+        assert_eq!(buffer[(11, 2)].symbol(), " ");
+        assert_eq!(buffer[(19, 2)].symbol(), " ");
+    }
+
+    #[test]
+    fn day_change_wipes_the_stage_panel() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        let mut app = demo_app();
+        app.config.animations = true;
+        app.anim_override = Some(0.5);
+        app.set_stage(Stage::Temp);
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        terminal.draw(|f| draw(f, &app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        let edge = (0..120).any(|x| (0..40).any(|y| buffer[(x, y)].symbol() == "┃" && x > 30));
+        assert!(edge, "the stage should show the day wipe edge");
+
+        app.anim_override = None;
+        app.config.animations = false;
+        terminal.draw(|f| draw(f, &app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        assert!(
+            !(0..120).any(|x| (0..40).any(|y| buffer[(x, y)].symbol() == "┃")),
+            "the settled stage should not keep the wipe edge"
+        );
     }
 
     #[test]

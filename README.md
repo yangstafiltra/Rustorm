@@ -57,8 +57,10 @@ Demo data at 120×40:
 ## Features
 
 - Current temperature, feels-like, humidity, pressure trend, visibility, UV,
-  gusts, Beaufort force, and an artistic wind compass whose needle sweeps from
-  north to the wind direction at startup, leaving a dotted wake as it turns.
+  gusts, Beaufort force, and an artistic wind compass. Its needle is an
+  F-shaped wind barb that points at the wind source, sweeps from north on
+  startup, leaves a dotted wake as it turns, and grows more crossbars as the
+  wind strengthens.
 - Seven equal-width daily cards with ASCII/Unicode weather art, high, low,
   humidity, and wind as four labelled rows. The selected card gets an animated
   icon and a marker that slides along the panel border.
@@ -69,6 +71,7 @@ Demo data at 120×40:
   preview that rotates every 15 seconds (adjustable in Settings) through the
   same eleven metrics: the full curve and axis, the hourly ribbon with sky
   tags, the cursor readout, and the scrubber from the dedicated stage page.
+  Every rotation wipes the new metric in from the left instead of snapping.
   `WEEK` swaps in its seven-day curve and daily readout. On short panels the
   preview falls back to an all-day numeric strip, with the cursor hour
   brightened and distant hours fading toward the panel.
@@ -94,13 +97,16 @@ Demo data at 120×40:
 - Wind is two first-class views: 24-hour speed/gust curves with Beaufort
   force, and a separate `DIR` stage whose 24-hour direction curve wraps cleanly
   across north. `i` switches that stage to a braille compass with a sweeping
-  needle, cardinal labels, and an hours-by-direction histogram.
+  F-shaped wind barb, cardinal labels, and an hours-by-direction histogram.
+  The barb's crossbars multiply with the Beaufort band, so a gale reads as a
+  denser comb than a breeze.
 - Animated weather art: four-phase clear/cloud/fog loops, the NOW icon ticking
   continuously, and the selected seven-day icon animating in place.
 - Presentation mode with timed stage changes and an auto-advance loop that
   skips `DETAILS`. The footer becomes a show HUD: `▶ PRESENT`, a progress bar
   that fills with each slide's timer, and `[p] STOP`. Stage switches animate
-  only the curve; city switches use a dashboard-wide sweep.
+  only the curve; city switches use a dashboard-wide sweep. Selecting another
+  day slides the seven-day marker and wipes the stage from the left.
 - Runtime language switch between English and Simplified Chinese.
 - Multiple cities with independent time zones, a city board, city search, and
   IP-based geolocation.
