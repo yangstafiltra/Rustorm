@@ -31,38 +31,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     } else {
         draw_compact(f, app, area, colors);
     }
-    if app.overlay == Overlay::None {
-        wipe_screen(f, app, area, colors);
-    }
     draw_overlay(f, app, area, colors);
-}
-
-/// City switches change every panel at once, so they get a dashboard-wide
-/// sweep. Blank what the edge has not reached, then draw the edge itself.
-fn wipe_screen(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
-    let t = app.transition();
-    if !app.wipe_full || t >= 1.0 || area.width == 0 || area.height == 0 {
-        return;
-    }
-    let edge = area.x + (t * area.width as f32).round() as u16;
-    let edge = edge.min(area.x + area.width);
-    if edge >= area.x + area.width {
-        return;
-    }
-    let blank = Style::default().fg(colors.dim);
-    for y in area.y..area.y + area.height {
-        for x in edge..area.x + area.width {
-            f.buffer_mut().set_string(x, y, " ", blank);
-        }
-    }
-    for y in area.y..area.y + area.height {
-        f.buffer_mut().set_string(
-            edge,
-            y,
-            if app.config.ascii { "|" } else { "┃" },
-            Style::default().fg(colors.accent),
-        );
-    }
 }
 
 fn draw_full(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
@@ -116,7 +85,7 @@ fn draw_numbers_screen(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
 }
 
 fn draw_numbers_panel(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
-    let effective = app.effective_stage();
+    let effective = app.stage;
     let compass_page = effective == Stage::Dir && app.numbers_view();
     let panel_key = if compass_page { "COMPASS" } else { "DATA" };
     let block = panel(app, t(app.lang(), panel_key), colors.secondary, colors);
@@ -207,7 +176,6 @@ fn draw_numbers_panel(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     }
     lines.truncate(height);
     f.render_widget(Paragraph::new(lines), inner);
-    day_wipe(f, app, inner, colors);
 }
 
 fn draw_compact(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
@@ -677,37 +645,6 @@ fn clip_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
         }
     }
     out
-}
-
-/// Reveal a block left-to-right behind an accent edge. Used for the rotating
-/// `DETAILS` preview and for day changes inside a panel, where the full-screen
-/// wipe would repaint more than necessary.
-fn wipe_lines(
-    lines: Vec<Line<'static>>,
-    width: usize,
-    progress: f32,
-    colors: Palette,
-    ascii: bool,
-) -> Vec<Line<'static>> {
-    if progress >= 1.0 || width == 0 {
-        return lines;
-    }
-    let visible = ((width as f32 * progress.clamp(0.0, 1.0)).round() as usize).min(width);
-    let marker = if ascii { "|" } else { "┃" };
-    lines
-        .into_iter()
-        .map(|line| {
-            let mut spans = clip_spans(line.spans, visible);
-            let used: usize = spans.iter().map(|s| width_of(&s.content)).sum();
-            if visible < width {
-                if used < visible {
-                    spans.push(Span::raw(" ".repeat(visible - used)));
-                }
-                spans.push(Span::styled(marker, Style::default().fg(colors.accent)));
-            }
-            Line::from(spans)
-        })
-        .collect()
 }
 
 fn detail_cells(app: &App, data: &WeatherData, colors: Palette, wide: bool) -> Vec<DetailCell> {
@@ -1270,8 +1207,7 @@ fn details_readout(
         }
     }
     out.truncate(height);
-    let progress = app.details_reveal().min(app.day_reveal());
-    wipe_lines(out, width, progress, colors, app.config.ascii)
+    out
 }
 
 /// The heading for the embedded stage preview. It carries the rotating
@@ -1340,11 +1276,10 @@ fn details_stage_preview(
         return Vec::new();
     }
     let stage = app.details_readout_stage();
-    let progress = app.details_reveal().min(app.day_reveal());
     let mut out = vec![details_preview_header(app, colors, width)];
     let body_h = height.saturating_sub(1);
     if body_h == 0 {
-        return wipe_lines(out, width, progress, colors, app.config.ascii);
+        return out;
     }
     let Some(data) = app.active() else {
         let (text, color) = match app.errors.get(app.config.active).and_then(|e| e.as_ref()) {
@@ -1362,7 +1297,7 @@ fn details_stage_preview(
         let mut body = centered_block(vec![centered_note(&text, width, color)], body_h);
         out.append(&mut body);
         out.truncate(height);
-        return wipe_lines(out, width, progress, colors, app.config.ascii);
+        return out;
     };
     match stage {
         Stage::Moon => {
@@ -1394,7 +1329,7 @@ fn details_stage_preview(
         )),
     }
     out.truncate(height);
-    wipe_lines(out, width, progress, colors, app.config.ascii)
+    out
 }
 
 /// Chart stages in the preview keep the same ingredients as their full page.
@@ -1610,9 +1545,8 @@ fn draw_details_stage(f: &mut Frame, app: &App, inner: Rect, colors: Palette) {
         t(app.lang(), stage_title(Stage::Details)),
         day_label
     );
-    let right = format!("[i] {}", t(app.lang(), "NUMBERS"));
     lines.push(Line::from(Span::styled(
-        lr(&title, &right, width.saturating_sub(1)),
+        lr(&title, "", width.saturating_sub(1)),
         Style::default().fg(colors.secondary),
     )));
     // No spacer row: the section rule under the title already separates the
@@ -1789,32 +1723,6 @@ fn draw_stage(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         return;
     }
     draw_stage_body(f, app, inner, colors);
-    day_wipe(f, app, inner, colors);
-}
-
-/// Wipe the stage content left-to-right after a day change. The underline in
-/// the 7-day strip starts moving at the same time; this reveals the panel the
-/// new date actually changed, instead of letting it pop under a sliding
-/// marker.
-fn day_wipe(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
-    let progress = app.day_reveal();
-    if progress >= 1.0 || area.width == 0 || area.height == 0 {
-        return;
-    }
-    let right = area.x + area.width;
-    let edge =
-        (area.x + (progress * area.width as f32).round() as u16).min(right.saturating_sub(1));
-    let blank = Style::default();
-    for y in area.y..area.y + area.height {
-        for x in edge..right {
-            f.buffer_mut().set_string(x, y, " ", blank);
-        }
-    }
-    let marker = if app.config.ascii { "|" } else { "┃" };
-    for y in area.y..area.y + area.height {
-        f.buffer_mut()
-            .set_string(edge, y, marker, Style::default().fg(colors.accent));
-    }
 }
 
 fn draw_stage_body(f: &mut Frame, app: &App, inner: Rect, colors: Palette) {
@@ -1825,7 +1733,7 @@ fn draw_stage_body(f: &mut Frame, app: &App, inner: Rect, colors: Palette) {
         return;
     }
     let compact = width < 50 || height < 14;
-    let effective = app.effective_stage();
+    let effective = app.stage;
     let ascii = app.config.ascii;
     let mut lines: Vec<Line<'static>> = Vec::new();
 
@@ -2222,7 +2130,7 @@ fn stage_chart_lines(
             &chart.values,
             chart_w,
             chart_h,
-            app.reveal(),
+            app.chart_reveal(),
             cursor,
             colors.accent,
             stage_color(stage, colors),
@@ -2235,7 +2143,7 @@ fn stage_chart_lines(
             chart_h,
             chart.min,
             chart.max,
-            app.reveal(),
+            app.chart_reveal(),
             cursor,
             colors.accent,
             (stage == Stage::Sun).then_some((0.0, colors.dim)),
@@ -2354,7 +2262,7 @@ fn week_body(app: &App, width: usize, height: usize, colors: Palette) -> Vec<Lin
         chart_h,
         min,
         max,
-        app.reveal(),
+        app.chart_reveal(),
         Some((cursor_x, means[selected])),
         colors.accent,
         None,
@@ -3600,7 +3508,7 @@ fn draw_footer(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         return;
     }
     let mut items: Vec<(String, Color)> = if width >= 118 {
-        vec![
+        let mut items = vec![
             (format!(" [q] {}", t(lang, "quit")), colors.dim),
             (format!("  [r] {}", t(lang, "refresh")), colors.dim),
             (format!("  [c] {}", t(lang, "city")), colors.dim),
@@ -3608,13 +3516,17 @@ fn draw_footer(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
             (format!("  [s] {}", t(lang, "settings")), colors.dim),
             ("  [l] EN/中".to_string(), colors.accent),
             (format!("  [Tab] {}", t(lang, "slide")), colors.dim),
-            (
+        ];
+        // DETAILS has no numeric page, so it must not advertise one.
+        if app.stage != Stage::Details {
+            items.push((
                 format!("  [i] {}", t(lang, app.view_toggle_label())),
                 colors.dim,
-            ),
-            (format!("  [p] {}", t(lang, "present")), colors.dim),
-            (format!("  [?] {}", t(lang, "help")), colors.dim),
-        ]
+            ));
+        }
+        items.push((format!("  [p] {}", t(lang, "present")), colors.dim));
+        items.push((format!("  [?] {}", t(lang, "help")), colors.dim));
+        items
     } else if width >= 96 {
         vec![
             (format!(" [q] {}", t(lang, "quit")), colors.dim),
@@ -3753,7 +3665,7 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let inner = block.inner(rect);
     f.render_widget(block, rect);
     let lang = app.lang();
-    let rows: [(&str, &str); 22] = [
+    let mut rows: Vec<(&str, &str)> = vec![
         ("q / Esc", t(lang, "QUIT")),
         ("r", t(lang, "REFRESH")),
         ("c", t(lang, "CITY SEARCH")),
@@ -3777,6 +3689,9 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         ("d", t(lang, "DEMO")),
         ("Alt + , / .", t(lang, "NEXT/PREV CITY")),
     ];
+    if app.stage == Stage::Details {
+        rows.retain(|(key, _)| *key != "i / v");
+    }
     let mut lines: Vec<Line<'static>> = Vec::new();
     lines.push(Line::from(Span::styled(
         format!("  {}", t(lang, "KEYS")),
@@ -5563,85 +5478,52 @@ mod tests {
     }
 
     #[test]
-    fn wipe_lines_reveals_a_prefix_and_draws_the_edge() {
-        let colors = Palette::for_hour(12);
-        let lines = vec![Line::from("abcdefghij"), Line::from("0123456789")];
-        let out = wipe_lines(lines, 10, 0.5, colors, false);
-        assert_eq!(line_text(&out[0]), "abcde┃");
-        assert_eq!(line_text(&out[1]), "01234┃");
-        let done = wipe_lines(vec![Line::from("abc")], 10, 1.0, colors, false);
-        assert_eq!(line_text(&done[0]), "abc");
-    }
-
-    #[test]
-    fn details_preview_wipes_on_each_rotation() {
+    fn details_rotation_grows_the_curve_without_wiping() {
         let mut app = demo_app();
         let colors = Palette::for_hour(12);
         app.config.animations = true;
         app.day_changed = Instant::now() - Duration::from_secs(5);
         app.stage_changed = Instant::now() - Duration::from_secs(15) - Duration::from_millis(60);
-        let lines = details_stage_preview(&app, colors, 87, 14);
+
+        let ink = |lines: &[Line<'static>]| {
+            lines
+                .iter()
+                .flat_map(|line| line_text(line).chars().collect::<Vec<_>>())
+                .filter(|ch| *ch != ' ' && *ch != '\u{2800}')
+                .count()
+        };
+        let early = details_stage_preview(&app, colors, 87, 14);
         assert!(
-            lines.iter().all(|line| line_text(line).contains('┃')),
-            "the rotating preview should carry the wipe edge"
+            early.iter().all(|line| !line_text(line).contains('┃')),
+            "the rotating preview must not draw a reveal edge"
         );
 
         app.stage_changed = Instant::now() - Duration::from_secs(16);
-        let lines = details_stage_preview(&app, colors, 87, 14);
+        let settled = details_stage_preview(&app, colors, 87, 14);
         assert!(
-            lines.iter().all(|line| !line_text(line).contains('┃')),
-            "the wipe should disappear once the metric has settled"
+            ink(&early) < ink(&settled),
+            "the curve should still be growing early in the rotation"
         );
     }
 
     #[test]
-    fn day_wipe_blanks_the_right_of_the_edge() {
+    fn details_page_does_not_advertise_numbers() {
         use ratatui::Terminal;
         use ratatui::backend::TestBackend;
-        let mut app = demo_app();
-        app.config.animations = true;
-        app.anim_override = Some(0.5);
-        let colors = Palette::for_hour(12);
-        let backend = TestBackend::new(20, 5);
-        let mut terminal = Terminal::new(backend).expect("terminal");
-        terminal
-            .draw(|f| {
-                for y in 0..5 {
-                    f.buffer_mut()
-                        .set_string(0, y, "xxxxxxxxxxxxxxxxxxxx", Style::default());
-                }
-                day_wipe(f, &app, Rect::new(0, 0, 20, 5), colors);
-            })
-            .expect("draw");
-        let buffer = terminal.backend().buffer();
-        assert_eq!(buffer[(9, 2)].symbol(), "x");
-        assert_eq!(buffer[(10, 2)].symbol(), "┃");
-        assert_eq!(buffer[(11, 2)].symbol(), " ");
-        assert_eq!(buffer[(19, 2)].symbol(), " ");
-    }
-
-    #[test]
-    fn day_change_wipes_the_stage_panel() {
-        use ratatui::Terminal;
-        use ratatui::backend::TestBackend;
-        let mut app = demo_app();
-        app.config.animations = true;
-        app.anim_override = Some(0.5);
-        app.set_stage(Stage::Temp);
+        let app = demo_app();
         let backend = TestBackend::new(120, 40);
         let mut terminal = Terminal::new(backend).expect("terminal");
         terminal.draw(|f| draw(f, &app)).expect("draw");
         let buffer = terminal.backend().buffer();
-        let edge = (0..120).any(|x| (0..40).any(|y| buffer[(x, y)].symbol() == "┃" && x > 30));
-        assert!(edge, "the stage should show the day wipe edge");
-
-        app.anim_override = None;
-        app.config.animations = false;
-        terminal.draw(|f| draw(f, &app)).expect("draw");
-        let buffer = terminal.backend().buffer();
+        let mut text = String::new();
+        for y in 0..40 {
+            for x in 0..120 {
+                text.push_str(buffer[(x, y)].symbol());
+            }
+        }
         assert!(
-            !(0..120).any(|x| (0..40).any(|y| buffer[(x, y)].symbol() == "┃")),
-            "the settled stage should not keep the wipe edge"
+            !text.contains("NUMBERS"),
+            "DETAILS should not offer a numeric page"
         );
     }
 

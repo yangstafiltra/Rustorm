@@ -82,9 +82,6 @@ struct Args {
     /// Force a details readout metric in dump mode (0-based)
     #[arg(long, hide = true)]
     readout: Option<usize>,
-    /// Use the dashboard-wide wipe in dump mode
-    #[arg(long, hide = true)]
-    wipe_full: bool,
     /// Force the numeric stage view in dump mode (curve, numbers)
     #[arg(long, hide = true)]
     view: Option<String>,
@@ -155,7 +152,6 @@ fn main() -> Result<()> {
                 stage: args.stage,
                 overlay: args.overlay,
                 reveal: args.reveal,
-                wipe_full: args.wipe_full,
                 day: args.day,
                 view: args.view,
                 readout: args.readout,
@@ -210,7 +206,6 @@ struct DumpOptions {
     stage: Option<String>,
     overlay: Option<String>,
     reveal: Option<f32>,
-    wipe_full: bool,
     day: Option<usize>,
     view: Option<String>,
     readout: Option<usize>,
@@ -221,7 +216,6 @@ fn dump_frame(config: &Config, opts: DumpOptions) -> Result<()> {
     let mut app = App::new(config.clone());
     app.config.animations = false;
     app.anim_override = opts.reveal;
-    app.wipe_full = opts.wipe_full;
     if let Some(day) = opts.day {
         let day = day.min(6);
         app.selected_day = day;

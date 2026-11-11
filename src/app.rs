@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::api;
 use crate::config::{self, Config};
 use crate::i18n::{Lang, t};
-use crate::model::{AirProvider, City, Condition, ProviderId, Units, WeatherData};
+use crate::model::{AirProvider, City, ProviderId, Units, WeatherData};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -167,12 +167,9 @@ pub struct App {
     pub tick: u64,
     pub quit: bool,
     pub status: Option<(String, Instant)>,
-    /// Test hook: pin the reveal/wipe progress so headless dumps can capture an
+    /// Test hook: pin the curve reveal so headless dumps can capture an
     /// intermediate animation frame. `None` in normal operation.
     pub anim_override: Option<f32>,
-    /// Wipe the whole dashboard instead of just the stage panel. Set when the
-    /// city or its data changes, because then every panel changes at once.
-    pub wipe_full: bool,
 }
 
 impl App {
@@ -210,7 +207,6 @@ impl App {
             quit: false,
             status: None,
             anim_override: None,
-            wipe_full: false,
         };
         app.cursor_hour = app.now_hour();
         app.load_caches();
@@ -240,31 +236,6 @@ impl App {
 
     pub fn units(&self) -> Units {
         self.config.units
-    }
-
-    /// The stage whose chart or numbers best explain the weather right now.
-    /// `DETAILS` is a summary page, but its numeric companion still resolves
-    /// to the most relevant hourly table instead of duplicating the metrics.
-    pub fn effective_stage(&self) -> Stage {
-        if self.stage != Stage::Details {
-            return self.stage;
-        }
-        let Some(data) = self.active() else {
-            return Stage::Temp;
-        };
-        let aqi = data.air.as_ref().map(|a| a.us_aqi).unwrap_or(0.0);
-        let cond = Condition::from_code(data.current.code);
-        if aqi > 100.0 {
-            Stage::Air
-        } else if cond.is_wet() || data.current.precipitation > 0.2 {
-            Stage::Rain
-        } else if !data.current.is_day {
-            Stage::Moon
-        } else if data.current.wind_speed > 30.0 {
-            Stage::Wind
-        } else {
-            Stage::Temp
-        }
     }
 
     pub fn cursor_fraction(&self) -> f32 {
@@ -303,56 +274,32 @@ impl App {
     pub const COMPASS_MS: f32 = 1100.0;
     /// How long the 7-day selection underline takes to slide.
     pub const DAY_SLIDE_MS: f32 = 260.0;
-    /// How long the stage takes to wipe in after the selected day changes. A
-    /// little longer than the underline so the eye follows the content, not
-    /// just the marker.
-    pub const DAY_WIPE_MS: f32 = 340.0;
-    /// How long the rotating `DETAILS` preview takes to wipe in after each
-    /// metric change. Kept short so the next metric is readable quickly.
-    pub const DETAILS_WIPE_MS: f32 = 420.0;
-    /// The whole dashboard is wider than one panel, so its sweep gets longer.
-    pub const WIPE_FULL_MS: f32 = 460.0;
+    /// How long the curve takes to grow after the selected day changes.
+    pub const DAY_REVEAL_MS: f32 = 340.0;
+    /// How long the curve takes to grow after each `DETAILS` rotation.
+    pub const DETAILS_REVEAL_MS: f32 = 420.0;
 
-    pub fn reveal(&self) -> f32 {
+    /// Curve-growth progress. Stage changes, `DETAILS` rotations, and forecast
+    /// day changes each run their own clock; the chart follows the youngest so
+    /// the curve redraws after any of them.
+    pub fn chart_reveal(&self) -> f32 {
         if let Some(v) = self.anim_override {
             return ease_out(v.clamp(0.0, 1.0));
         }
         if !self.config.animations {
             return 1.0;
         }
-        ease_out(
-            (self.stage_changed.elapsed().as_millis() as f32 / Self::REVEAL_MS).clamp(0.0, 1.0),
-        )
+        let mut progress = self.stage_changed.elapsed().as_millis() as f32 / Self::REVEAL_MS;
+        progress =
+            progress.min(self.day_changed.elapsed().as_millis() as f32 / Self::DAY_REVEAL_MS);
+        if self.stage == Stage::Details {
+            let period_ms = self.config.details_rotate_secs.max(1) * 1000;
+            let phase = (self.stage_changed.elapsed().as_millis() as u64 % period_ms) as f32;
+            progress = progress.min(phase / Self::DETAILS_REVEAL_MS);
+        }
+        ease_out(progress.clamp(0.0, 1.0))
     }
 
-    pub fn transition(&self) -> f32 {
-        if let Some(v) = self.anim_override {
-            return if self.wipe_full {
-                ease_out_cubic(v.clamp(0.0, 1.0))
-            } else {
-                ease_out(v.clamp(0.0, 1.0))
-            };
-        }
-        if !self.config.animations {
-            return 1.0;
-        }
-        if self.wipe_full {
-            // The dashboard sweep carries all panels, so it has its own timing.
-            ease_out_cubic(
-                (self.stage_changed.elapsed().as_millis() as f32 / Self::WIPE_FULL_MS)
-                    .clamp(0.0, 1.0),
-            )
-        } else {
-            // Share the chart's clock so the panel edge and the curve tip are
-            // the same sweep instead of two staggered animations.
-            ease_out(
-                (self.stage_changed.elapsed().as_millis() as f32 / Self::REVEAL_MS).clamp(0.0, 1.0),
-            )
-        }
-    }
-
-    /// True while a reveal or wipe still needs frames, so the event loop can
-    /// switch to a high frame rate and drop back to a lazy tick when idle.
     pub fn compass_sweep(&self) -> f32 {
         if let Some(v) = self.anim_override {
             return ease_out_cubic(v.clamp(0.0, 1.0));
@@ -374,35 +321,6 @@ impl App {
         }
         ease_out(
             (self.day_changed.elapsed().as_millis() as f32 / Self::DAY_SLIDE_MS).clamp(0.0, 1.0),
-        )
-    }
-
-    /// How far the rotating `DETAILS` preview has wiped in since the current
-    /// metric appeared. The phase repeats with the rotation period, so every
-    /// turn gets the same reveal even though `stage_changed` is not reset.
-    pub fn details_reveal(&self) -> f32 {
-        if let Some(v) = self.anim_override {
-            return ease_out(v.clamp(0.0, 1.0));
-        }
-        if !self.config.animations {
-            return 1.0;
-        }
-        let period_ms = self.config.details_rotate_secs.max(1) * 1000;
-        let elapsed = self.stage_changed.elapsed().as_millis() as u64 % period_ms;
-        ease_out((elapsed as f32 / Self::DETAILS_WIPE_MS).clamp(0.0, 1.0))
-    }
-
-    /// How far the stage has wiped in since the forecast day changed. The
-    /// 7-day underline uses its own faster clock; this one carries the content.
-    pub fn day_reveal(&self) -> f32 {
-        if let Some(v) = self.anim_override {
-            return ease_out(v.clamp(0.0, 1.0));
-        }
-        if !self.config.animations {
-            return 1.0;
-        }
-        ease_out(
-            (self.day_changed.elapsed().as_millis() as f32 / Self::DAY_WIPE_MS).clamp(0.0, 1.0),
         )
     }
 
@@ -441,19 +359,24 @@ impl App {
         (self.present_started.elapsed().as_secs_f32() / secs).clamp(0.0, 1.0)
     }
 
+    /// True while the curve is still growing or the compass is sweeping, so the
+    /// event loop can switch to a high frame rate and drop back to a lazy tick
+    /// when idle.
     pub fn is_animating(&self) -> bool {
         if !self.config.animations {
             return false;
         }
-        let period_ms = self.config.details_rotate_secs.max(1) * 1000;
-        let details_phase = (self.stage_changed.elapsed().as_millis() as u64 % period_ms) as f32;
-        let details_running = self.stage == Stage::Details
-            && !self.numbers_view()
-            && details_phase < Self::DETAILS_WIPE_MS;
+        let stage_ms = self.stage_changed.elapsed().as_millis() as f32;
+        let day_ms = self.day_changed.elapsed().as_millis() as f32;
+        let details_running = self.stage == Stage::Details && {
+            let period_ms = self.config.details_rotate_secs.max(1) * 1000;
+            let phase = (stage_ms as u64 % period_ms) as f32;
+            phase < Self::DETAILS_REVEAL_MS
+        };
         details_running
-            || (self.stage_changed.elapsed().as_millis() as f32) < Self::REVEAL_MS
+            || stage_ms < Self::REVEAL_MS
+            || day_ms < Self::DAY_REVEAL_MS
             || (self.compass_started.elapsed().as_millis() as f32) < Self::COMPASS_MS
-            || (self.day_changed.elapsed().as_millis() as f32) < Self::DAY_WIPE_MS
     }
 
     pub fn drain(&mut self) {
@@ -470,14 +393,13 @@ impl App {
                                 api::save_cache_async(data.clone());
                                 self.data[idx] = Some(data);
                                 // First data for the visible city: replay the
-                                // wipe and chart growth so the panel fills in
-                                // instead of popping from "loading" to final.
+                                // chart growth so the panel fills in instead of
+                                // popping from "loading" to final.
                                 if idx == self.config.active {
                                     self.compass_started = Instant::now();
                                 }
                                 if was_empty && idx == self.config.active {
                                     self.stage_changed = Instant::now();
-                                    self.wipe_full = true;
                                 }
                             }
                             Err(err) => {
@@ -533,7 +455,6 @@ impl App {
             // summary page, not a slide, so skip it here.
             self.set_stage(presentation_next(self.stage));
             self.stage_changed = Instant::now();
-            self.wipe_full = false;
             self.present_started = Instant::now();
         }
         let refresh_secs = self.config.refresh_minutes * 60;
@@ -651,7 +572,6 @@ impl App {
                 self.presentation = !self.presentation;
                 self.present_started = Instant::now();
                 self.stage_changed = Instant::now();
-                self.wipe_full = false;
             }
             KeyCode::Left => self.step_day(-1),
             KeyCode::Right => self.step_day(1),
@@ -702,8 +622,11 @@ impl App {
             self.stage_views[leaving] = self.view;
             self.stage = stage;
             self.view = self.stage_views[self.stage_index()];
+            if stage == Stage::Details {
+                self.view = View::Chart;
+                self.stage_views[self.stage_index()] = View::Chart;
+            }
             self.stage_changed = Instant::now();
-            self.wipe_full = false;
             self.present_started = Instant::now();
         }
     }
@@ -719,17 +642,19 @@ impl App {
     /// choice is remembered per stage, so leaving WIND in NUMBERS and coming
     /// back lands on the table again.
     pub fn toggle_view(&mut self) {
+        if self.stage == Stage::Details {
+            return;
+        }
         self.view = self.view.toggled();
         let idx = self.stage_index();
         self.stage_views[idx] = self.view;
         self.stage_changed = Instant::now();
-        self.wipe_full = false;
     }
 
     /// Text tables want a wider column than the chart gutter, so the stage
     /// layout has to know which view it is drawing.
     pub fn numbers_view(&self) -> bool {
-        self.view == View::Numbers
+        self.stage != Stage::Details && self.view == View::Numbers
     }
 
     /// Label for the `i`/`v` toggle. The direction stage's second page is a
@@ -737,7 +662,7 @@ impl App {
     pub fn view_toggle_label(&self) -> &'static str {
         if self.numbers_view() {
             "CURVE"
-        } else if self.effective_stage() == Stage::Dir {
+        } else if self.stage == Stage::Dir {
             "COMPASS"
         } else {
             "NUMBERS"
@@ -746,7 +671,7 @@ impl App {
 
     /// Name of the page currently occupying the stage body.
     pub fn view_page_label(&self) -> &'static str {
-        if self.numbers_view() && self.effective_stage() == Stage::Dir {
+        if self.numbers_view() && self.stage == Stage::Dir {
             "COMPASS"
         } else {
             self.view.label()
@@ -785,7 +710,6 @@ impl App {
         self.cursor_now = true;
         self.cursor_hour = self.now_hour();
         self.stage_changed = Instant::now();
-        self.wipe_full = false;
     }
 
     pub fn refresh(&mut self) {
@@ -866,7 +790,6 @@ impl App {
         self.errors = vec![None; n];
         self.loading = vec![false; n];
         self.pending_fetches = 0;
-        self.wipe_full = true;
         self.stage_changed = Instant::now();
         self.load_caches();
         if self.config.provider == ProviderId::Demo {
@@ -881,9 +804,9 @@ impl App {
         self.selected_day = 0;
         self.cursor_now = true;
         self.cursor_hour = self.now_hour();
-        // Only sweep when the new city already has something to show. If it is
-        // still loading, the meaningful transition is the fresh data arriving,
-        // and animating both would read as a double flash.
+        // Only replay the curve when the new city already has something to
+        // show. If it is still loading, the meaningful reveal is the fresh
+        // data arriving.
         let has_data = self
             .data
             .get(self.config.active)
@@ -891,9 +814,6 @@ impl App {
         if has_data {
             self.stage_changed = Instant::now();
             self.compass_started = Instant::now();
-            self.wipe_full = true;
-        } else {
-            self.wipe_full = false;
         }
         if self
             .data
@@ -1217,7 +1137,7 @@ mod tests {
     }
 
     #[test]
-    fn details_reveal_repeats_with_each_rotation() {
+    fn details_chart_regrows_with_each_rotation() {
         let mut app = App::new(Config {
             provider: ProviderId::Demo,
             details_rotate_secs: 10,
@@ -1227,21 +1147,21 @@ mod tests {
         app.compass_started = Instant::now() - Duration::from_secs(5);
         app.day_changed = Instant::now() - Duration::from_secs(5);
 
-        // Just after a rotation boundary the preview is mid-wipe even though
+        // Just after a rotation boundary the curve is mid-growth even though
         // the stage itself has been open for a long time.
         app.stage_changed = Instant::now() - Duration::from_secs(10) - Duration::from_millis(120);
         assert_eq!(app.details_readout_index(), 1);
-        assert!(app.details_reveal() < 1.0);
+        assert!(app.chart_reveal() < 1.0);
         assert!(app.is_animating());
 
-        // Later in the same rotation the wipe is done and the loop can idle.
+        // Later in the same rotation the curve is complete and the loop idles.
         app.stage_changed = Instant::now() - Duration::from_secs(12);
-        assert_eq!(app.details_reveal(), 1.0);
+        assert_eq!(app.chart_reveal(), 1.0);
         assert!(!app.is_animating());
     }
 
     #[test]
-    fn day_change_wipes_the_stage_for_its_whole_duration() {
+    fn day_change_regrows_the_curve() {
         let mut app = App::new(Config {
             provider: ProviderId::Demo,
             ..Config::default()
@@ -1251,24 +1171,45 @@ mod tests {
         app.stage_changed = Instant::now() - Duration::from_secs(5);
         app.compass_started = Instant::now() - Duration::from_secs(5);
         app.day_changed = Instant::now();
-        assert!(app.day_reveal() < 1.0);
+        assert!(app.chart_reveal() < 1.0);
         assert!(app.is_animating());
 
-        app.day_changed = Instant::now() - Duration::from_millis(App::DAY_WIPE_MS as u64 + 40);
-        assert_eq!(app.day_reveal(), 1.0);
+        app.day_changed = Instant::now() - Duration::from_millis(App::DAY_REVEAL_MS as u64 + 40);
+        assert_eq!(app.chart_reveal(), 1.0);
         assert!(!app.is_animating());
     }
 
     #[test]
-    fn animation_override_freezes_the_new_wipes() {
+    fn animation_override_freezes_the_curve() {
         let mut app = App::new(Config {
             provider: ProviderId::Demo,
             ..Config::default()
         });
         app.config.animations = false;
         app.anim_override = Some(0.5);
-        assert!(app.details_reveal() > 0.0 && app.details_reveal() < 1.0);
-        assert!(app.day_reveal() > 0.0 && app.day_reveal() < 1.0);
+        assert!(app.chart_reveal() > 0.0 && app.chart_reveal() < 1.0);
+    }
+
+    #[test]
+    fn details_has_no_numeric_page() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.set_stage(Stage::Temp);
+        app.toggle_view();
+        assert!(app.numbers_view());
+
+        app.set_stage(Stage::Details);
+        assert!(!app.numbers_view());
+        assert_eq!(app.view, View::Chart);
+        app.toggle_view();
+        assert!(!app.numbers_view());
+        assert_eq!(app.view, View::Chart);
+
+        // Other stages keep their per-stage numeric memory.
+        app.set_stage(Stage::Temp);
+        assert!(app.numbers_view());
     }
 
     #[test]

@@ -4,9 +4,9 @@ A seven-day weather station for the terminal, written in Rust.
 
 RUSTORM is a full-screen TUI: a large current-conditions panel, a stage for
 hour-by-hour charts and a full-page details view, and a seven-day outlook.
-Pressing `i` turns the stage into a standalone numbers sheet that fills the
-whole screen; on the wind-direction stage it flips between the 24-hour
-direction curve and a braille compass.
+Pressing `i` on any stage except `DETAILS` turns it into a standalone numbers
+sheet that fills the whole screen; on the wind-direction stage it flips
+between the 24-hour direction curve and a braille compass.
 It is designed for a 120×40 terminal and remains usable down to 80×24.
 
 Demo data at 120×40:
@@ -18,7 +18,7 @@ Demo data at 120×40:
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
 │             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
-│            /    \        │ │  CURRENT CONDITIONS · TUE 10                                                [i] NUMBERS │
+│            /    \        │ │  CURRENT CONDITIONS · TUE 10                                                            │
 │            \    /        │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
 │             `--'         │ │  ● AQI   54        MODERATE                   ● SUN   06:53 → 17:04                     │
 │                          │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
@@ -51,7 +51,7 @@ Demo data at 120×40:
 │ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
 └━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
- [q] quit  [r] refresh  [c] city  [m] board  [s] settings  [l] EN/中  [Tab] slide  [i] NUMBERS  [p] present  [?] help
+ [q] quit  [r] refresh  [c] city  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
 ```
 
 ## Features
@@ -71,15 +71,16 @@ Demo data at 120×40:
   preview that rotates every 15 seconds (adjustable in Settings) through the
   same eleven metrics: the full curve and axis, the hourly ribbon with sky
   tags, the cursor readout, and the scrubber from the dedicated stage page.
-  Every rotation wipes the new metric in from the left instead of snapping.
+  Every rotation regrows the preview curve from the left; labels, readouts,
+  and the hourly ribbon swap in place.
   `WEEK` swaps in its seven-day curve and daily readout. On short panels the
   preview falls back to an all-day numeric strip, with the cursor hour
   brightened and distant hours fading toward the panel.
-- Every stage has a second page toggled with `i` or `v`. It is standalone and
-  full-screen, not a table under the chart: the header, the NOW column, and the
-  outlook give way to one wide sheet. `DIR` turns this page into a `COMPASS`
-  with a braille rose, the cursor-hour bearing, and an hours-by-direction
-  histogram; other stages show a `DATA` table. Tall panels
+- Every stage except `DETAILS` has a second page toggled with `i` or `v`. It
+  is standalone and full-screen, not a table under the chart: the header, the
+  NOW column, and the outlook give way to one wide sheet. `DIR` turns this
+  page into a `COMPASS` with a braille rose, the cursor-hour bearing, and an
+  hours-by-direction histogram; other stages show a `DATA` table. Tall panels
   show all 24 hours in one column with a day-summary line; short panels split
   the day into `00–11` and `12–23` blocks so every hour stays visible. Moon
   data becomes a whole-month calendar with rise/set times, and the week view
@@ -104,9 +105,9 @@ Demo data at 120×40:
   continuously, and the selected seven-day icon animating in place.
 - Presentation mode with timed stage changes and an auto-advance loop that
   skips `DETAILS`. The footer becomes a show HUD: `▶ PRESENT`, a progress bar
-  that fills with each slide's timer, and `[p] STOP`. Stage switches animate
-  only the curve; city switches use a dashboard-wide sweep. Selecting another
-  day slides the seven-day marker and wipes the stage from the left.
+  that fills with each slide's timer, and `[p] STOP`. Stage switches, city
+  switches, and forecast-day changes animate only the curve; selecting another
+  day also slides the seven-day marker.
 - Runtime language switch between English and Simplified Chinese.
 - Multiple cities with independent time zones, a city board, city search, and
   IP-based geolocation.
@@ -183,7 +184,7 @@ screen when one is available.
 | `←` / `→` | Previous / next day |
 | `[` / `]` | Move the hour cursor; step the day on `DETAILS`, `MOON`, and `WEEK` |
 | `n` | Back to now |
-| `i` / `v` | Toggle the full-screen curve / data page; on `DIR`, curve / compass |
+| `i` / `v` | Toggle the full-screen curve / data page (except on `DETAILS`); on `DIR`, curve / compass |
 | `p` | Presentation mode |
 | `a` | Toggle animations |
 | `d` | Switch to demo data |
