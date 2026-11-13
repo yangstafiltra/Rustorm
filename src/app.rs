@@ -125,6 +125,9 @@ pub struct SearchState {
     pub selected: usize,
     pub busy: bool,
     pub error: Option<String>,
+    /// Opened from the city board, so Esc and a successful add return there
+    /// instead of dropping back to the dashboard.
+    pub from_board: bool,
 }
 
 pub enum BgMsg {
@@ -132,7 +135,7 @@ pub enum BgMsg {
         idx: usize,
         result: Result<WeatherData, String>,
     },
-    Search(Result<Vec<City>, String>),
+    Search(String, Result<Vec<City>, String>),
     Geo(Result<City, String>),
 }
 
@@ -408,7 +411,12 @@ impl App {
                         }
                     }
                 }
-                BgMsg::Search(result) => {
+                BgMsg::Search(query, result) => {
+                    // Typing invalidates the in-flight request. Drop its answer
+                    // instead of showing results for a query the user has left.
+                    if query != self.search.query.trim() {
+                        continue;
+                    }
                     self.search.busy = false;
                     match result {
                         Ok(cities) => {
@@ -529,7 +537,7 @@ impl App {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Esc => self.quit = true,
             KeyCode::Char('r') => self.refresh(),
-            KeyCode::Char('c') => self.open_search(),
+            KeyCode::Char('c') => self.open_search(false),
             KeyCode::Char('m') => self.open_board(),
             KeyCode::Char('s') => {
                 self.overlay = Overlay::Settings;
@@ -826,6 +834,7 @@ impl App {
     }
 
     fn add_city(&mut self, city: City) {
+        let from_board = self.search.from_board;
         let idx = self.config.add_city(city);
         self.config.set_active(idx);
         let _ = self.config.save();
@@ -838,11 +847,22 @@ impl App {
             self.data[idx] = Some(api::demo(&self.config.cities[idx]));
         }
         self.after_city_change();
-        self.overlay = Overlay::None;
+        self.search = SearchState::default();
+        if from_board {
+            // Keep the board open so several cities can be added in a row;
+            // the new row is selected and the new city is already active.
+            self.board_sel = idx;
+            self.overlay = Overlay::CityBoard;
+        } else {
+            self.overlay = Overlay::None;
+        }
     }
 
-    fn open_search(&mut self) {
-        self.search = SearchState::default();
+    fn open_search(&mut self, from_board: bool) {
+        self.search = SearchState {
+            from_board,
+            ..SearchState::default()
+        };
         self.overlay = Overlay::Search;
     }
 
@@ -862,7 +882,7 @@ impl App {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let result = api::geocode(&query).map_err(|e| format!("{e:#}"));
-            let _ = tx.send(BgMsg::Search(result));
+            let _ = tx.send(BgMsg::Search(query, result));
         });
     }
 
@@ -878,14 +898,23 @@ impl App {
     fn search_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => {
-                self.overlay = Overlay::None;
+                let from_board = self.search.from_board;
                 self.search = SearchState::default();
+                self.overlay = if from_board {
+                    Overlay::CityBoard
+                } else {
+                    Overlay::None
+                };
             }
             KeyCode::Enter => {
-                if self.search.results.is_empty() {
+                if !self.search.results.is_empty() {
+                    if let Some(city) = self.search.results.get(self.search.selected).cloned() {
+                        self.add_city(city);
+                    }
+                } else if !self.search.busy {
+                    // Enter on an empty result list submits the query. Ignore
+                    // repeats while a request is still in flight.
                     self.start_search();
-                } else if let Some(city) = self.search.results.get(self.search.selected).cloned() {
-                    self.add_city(city);
                 }
             }
             KeyCode::Up => {
@@ -900,10 +929,14 @@ impl App {
             KeyCode::Backspace => {
                 self.search.query.pop();
                 self.search.results.clear();
+                self.search.busy = false;
+                self.search.error = None;
             }
             KeyCode::Char(c) if !c.is_control() => {
                 self.search.query.push(c);
                 self.search.results.clear();
+                self.search.busy = false;
+                self.search.error = None;
             }
             _ => {}
         }
@@ -925,7 +958,7 @@ impl App {
                 self.overlay = Overlay::None;
             }
             KeyCode::Char('g') => self.start_geo(),
-            KeyCode::Char('c') => self.open_search(),
+            KeyCode::Char('a') | KeyCode::Char('c') => self.open_search(true),
             _ => {}
         }
     }
@@ -1298,6 +1331,116 @@ mod tests {
         assert!(data.air.is_none());
         assert!(data.daily.iter().all(|d| d.aqi_max.is_none()));
         assert!(data.hourly.iter().all(|h| h.aqi.is_none()));
+    }
+
+    #[test]
+    fn adding_from_the_board_returns_to_the_board() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.on_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE));
+        assert_eq!(app.overlay, Overlay::CityBoard);
+        app.on_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
+        assert_eq!(app.overlay, Overlay::Search);
+        assert!(app.search.from_board);
+
+        let before = app.config.cities.len();
+        app.search.results = vec![City::new("Paris", "FR", 48.8566, 2.3522, "Europe/Paris")];
+        app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+        assert_eq!(app.overlay, Overlay::CityBoard);
+        assert_eq!(app.config.cities.len(), before + 1);
+        assert_eq!(app.board_sel, before);
+        assert_eq!(app.config.active, before);
+        assert!(app.search.query.is_empty());
+        assert!(!app.search.from_board);
+    }
+
+    #[test]
+    fn cancelling_a_board_search_returns_to_the_board() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.on_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE));
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+        assert_eq!(app.overlay, Overlay::Search);
+        app.search.query = "Paris".into();
+        app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+        assert_eq!(app.overlay, Overlay::CityBoard);
+        assert!(app.search.query.is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_dashboard_search_closes_it() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+        assert_eq!(app.overlay, Overlay::Search);
+        assert!(!app.search.from_board);
+        app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.overlay, Overlay::None);
+    }
+
+    #[test]
+    fn typing_clears_a_pending_search_state() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+        app.search.busy = true;
+        app.search.error = Some("network down".into());
+        app.on_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+        assert!(!app.search.busy);
+        assert!(app.search.error.is_none());
+        assert_eq!(app.search.query, "p");
+    }
+
+    #[test]
+    fn stale_search_answers_are_dropped() {
+        let mut app = App::new(Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        });
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+        app.search.query = "Paris".into();
+        app.search.busy = true;
+        app.tx
+            .send(BgMsg::Search(
+                "Ber".into(),
+                Ok(vec![City::new(
+                    "Berlin",
+                    "DE",
+                    52.52,
+                    13.405,
+                    "Europe/Berlin",
+                )]),
+            ))
+            .expect("send");
+        app.drain();
+        assert!(app.search.results.is_empty());
+        assert!(app.search.busy);
+
+        app.tx
+            .send(BgMsg::Search(
+                "Paris".into(),
+                Ok(vec![City::new(
+                    "Paris",
+                    "FR",
+                    48.8566,
+                    2.3522,
+                    "Europe/Paris",
+                )]),
+            ))
+            .expect("send");
+        app.drain();
+        assert_eq!(app.search.results.len(), 1);
+        assert!(!app.search.busy);
     }
 
     #[test]

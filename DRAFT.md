@@ -48,7 +48,7 @@
 │ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
 └━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
- [q] quit  [r] refresh  [c] city  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
+ [q] quit  [r] refresh  [c] add  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
 ```
 
 示意图保留概念布局；当前实现以正文、README 和实际渲染为准。演示数据会把 7 种天气图标都展示出来；`TODAY` 卡高亮，AQI 按等级换色，天气图标有分帧小动画。
@@ -185,6 +185,8 @@ timezone = "Asia/Shanghai"
 - 启动时读取配置；空配置写入北京、上海、广州、成都四个默认城市。
 - `Alt+,` / `Alt+.` 切换 active 城市；切换时若缓存缺失立即拉取。
 - `m` 打开 **CITY BOARD**：每城一行，显示天气图标、温度/体感、风、AQI、本地时间；`↑/↓` 选择，Enter 切换。
+- 城市板内按 `a` 或 `c` 打开 **ADD CITY** overlay（主界面 `c` 也直接打开）。输入查询后 Enter 调用 Open-Meteo geocoding，最多列出 5 条结果，含坐标与时区；`↑/↓` 选择，Enter 添加并切过去。已保存城市按坐标匹配并标 `✓`（ASCII 为 `+`），选中已保存城市只会切换，不会重复添加。
+- 从城市板打开时，Esc 和添加成功后都回到城市板，新行自动选中，方便连续添加；从主界面打开时则回到仪表盘。输入会清掉上一次的 loading/错误状态，迟到的旧查询结果直接丢弃。
 - `g` 调用 IP 定位（`ipwho.is`，无 key），成功后把 `MY LOCATION` 加到城市列表并切过去；失败给出可读错误。
 - 每个城市一个 fetch 线程并发请求（同城 forecast + AQ 再用 `thread::scope` 并行），结果通过 `mpsc` 回主线程；UI 永不阻塞。
 - 城市名用 `unicode-width` 对齐，CJK 不破版。
@@ -303,8 +305,8 @@ SETTINGS
 |---|---|
 | `q` / `Esc` | 关闭 overlay；主界面退出 |
 | `r` | 刷新当前城市 + 城市板 |
-| `c` | 城市搜索（Open-Meteo geocoding，输入 → 5 条结果 → Enter） |
-| `m` | City Board |
+| `c` | 添加城市（Open-Meteo geocoding，输入 → 5 条结果 → Enter；已保存城市标 `✓`） |
+| `m` | City Board（板内 `a` / `c` 也可打开添加城市） |
 | `,` / `.` | 上一页 / 下一页舞台 |
 | `Alt+,` / `Alt+.` | 上一城 / 下一城 |
 | `g` | IP 定位并添加“我的位置” |
@@ -317,7 +319,7 @@ SETTINGS
 | `←/→` | 选择日期 |
 | `[` / `]` | 时间游标 ±1h；`DETAILS` / `MOON` / `WEEK` 上改选日期 |
 | `n` | 回到现在 |
-| `a` | 动画开关 |
+| `a` | 动画开关（城市板内为添加城市） |
 | `d` | Demo 数据 |
 | `?` | 帮助 |
 | `1..9` / `0` | 直接切前十个舞台（`DETAILS` … `VIS`） |

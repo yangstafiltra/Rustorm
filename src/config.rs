@@ -161,11 +161,22 @@ impl Config {
         })
     }
 
-    pub fn add_city(&mut self, city: City) -> usize {
-        if let Some(pos) = self.cities.iter().position(|c| {
+    /// Index of an already saved city, matched by coordinates. Geocoding can
+    /// return the same place under a localized name, so the name is not a safe
+    /// identity key.
+    pub fn city_index(&self, city: &City) -> Option<usize> {
+        self.cities.iter().position(|c| {
             (c.latitude - city.latitude).abs() < 0.001
                 && (c.longitude - city.longitude).abs() < 0.001
-        }) {
+        })
+    }
+
+    pub fn has_city(&self, city: &City) -> bool {
+        self.city_index(city).is_some()
+    }
+
+    pub fn add_city(&mut self, city: City) -> usize {
+        if let Some(pos) = self.city_index(&city) {
             return pos;
         }
         self.cities.push(city);
@@ -264,6 +275,15 @@ mod tests {
         ));
         assert_eq!(idx, 0);
         assert_eq!(cfg.cities.len(), before);
+    }
+
+    #[test]
+    fn saved_city_is_matched_by_coordinates() {
+        let cfg = Config::default();
+        let renamed = City::new("Peking", "CN", 39.9042, 116.4074, "Asia/Shanghai");
+        assert_eq!(cfg.city_index(&renamed), Some(0));
+        assert!(cfg.has_city(&renamed));
+        assert!(!cfg.has_city(&City::new("Paris", "FR", 48.85, 2.35, "Europe/Paris")));
     }
 
     #[test]

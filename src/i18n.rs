@@ -47,7 +47,7 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "CITY BOARD" => "城市板",
         "SETTINGS" => "设置",
         "HELP" => "帮助",
-        "CITY SEARCH" => "城市搜索",
+        "ADD CITY" => "添加城市",
         // header
         "WEATHER STATION" => "气象站",
         "LIVE" => "实时",
@@ -83,7 +83,7 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "STOP" => "停止",
         "settings" => "设置",
         "board" => "城市板",
-        "city" => "搜索",
+        "add" => "添加",
         "help" => "帮助",
         "quit" => "退出",
         "refresh" => "刷新",
@@ -242,15 +242,16 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "active" => "当前",
         "local time" => "当地时间",
         "no data yet" => "暂无数据",
-        "↑/↓ select · ENTER view · g geolocate · ESC close" => {
-            "↑/↓ 选择 · 回车 查看 · g 定位 · ESC 关闭"
+        "↑/↓ select · ENTER view · a add city · g geolocate · ESC close" => {
+            "↑/↓ 选择 · 回车 查看 · a 添加城市 · g 定位 · ESC 关闭"
         }
         "MY LOCATION" => "我的位置",
         // search
         "Type a city, ENTER to search, ESC to cancel" => "输入城市，回车搜索，ESC 取消",
         "Searching…" => "搜索中…",
         "No matches" => "没有结果",
-        "↑/↓ select · ENTER add · ESC cancel" => "↑/↓ 选择 · 回车 添加 · ESC 取消",
+        "↑/↓ select · ENTER add/open · ESC cancel" => "↑/↓ 选择 · 回车 添加/打开 · ESC 取消",
+        "saved" => "已添加",
         // help
         "KEYS" => "按键",
         "DATA" => "数据",

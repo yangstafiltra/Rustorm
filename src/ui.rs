@@ -3511,7 +3511,7 @@ fn draw_footer(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         let mut items = vec![
             (format!(" [q] {}", t(lang, "quit")), colors.dim),
             (format!("  [r] {}", t(lang, "refresh")), colors.dim),
-            (format!("  [c] {}", t(lang, "city")), colors.dim),
+            (format!("  [c] {}", t(lang, "add")), colors.dim),
             (format!("  [m] {}", t(lang, "board")), colors.dim),
             (format!("  [s] {}", t(lang, "settings")), colors.dim),
             ("  [l] EN/中".to_string(), colors.accent),
@@ -3668,7 +3668,7 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let mut rows: Vec<(&str, &str)> = vec![
         ("q / Esc", t(lang, "QUIT")),
         ("r", t(lang, "REFRESH")),
-        ("c", t(lang, "CITY SEARCH")),
+        ("c", t(lang, "ADD CITY")),
         ("m", t(lang, "CITY BOARD")),
         (", / .", t(lang, "PREV/NEXT STAGE")),
         ("g", t(lang, "GEOLOCATE")),
@@ -3857,7 +3857,11 @@ fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     for (i, city) in app.config.cities.iter().enumerate() {
         let selected = i == app.board_sel;
         let data = app.data.get(i).and_then(|d| d.as_ref());
-        let marker = if selected { "▶" } else { " " };
+        let marker = if selected {
+            if app.config.ascii { ">" } else { "▶" }
+        } else {
+            " "
+        };
         let name = fit(&format!("{} {}", marker, city.label()), 26);
         let (cond, temp_s, feels_s, wind_s, aqi_s, local) = if let Some(d) = data {
             (
@@ -3922,8 +3926,11 @@ fn draw_board(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         format!(
             "  {}",
             fit(
-                t(lang, "↑/↓ select · ENTER view · g geolocate · ESC close"),
-                inner.width as usize
+                t(
+                    lang,
+                    "↑/↓ select · ENTER view · a add city · g geolocate · ESC close"
+                ),
+                inner.width.saturating_sub(2) as usize
             )
         ),
         Style::default().fg(colors.dim),
@@ -3936,52 +3943,65 @@ fn draw_search(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     f.render_widget(Clear, rect);
     let block = panel_block(
         app.config.ascii,
-        format!(" {} ", t(app.lang(), "CITY SEARCH")),
+        format!(" {} ", t(app.lang(), "ADD CITY")),
         colors.accent,
         colors,
     );
     let inner = block.inner(rect);
     f.render_widget(block, rect);
     let lang = app.lang();
+    let width = inner.width as usize;
+    let saved_mark = if app.config.ascii { "+" } else { "✓" };
+    let cursor = if app.config.ascii { "_" } else { "▌" };
     let mut lines = vec![
         Line::from(Span::styled(
-            format!("  > {}▌", app.search.query),
+            fit(&format!("  > {}{cursor}", app.search.query), width),
             Style::default().fg(colors.text),
         )),
         Line::from(""),
     ];
     if app.search.busy {
         lines.push(Line::from(Span::styled(
-            format!("  {}", t(lang, "Searching…")),
+            fit(&format!("  {}", t(lang, "Searching…")), width),
             Style::default().fg(colors.secondary),
         )));
     } else if let Some(err) = &app.search.error {
         lines.push(Line::from(Span::styled(
-            format!("  {err}"),
+            fit(&format!("  {err}"), width),
             Style::default().fg(colors.unhealthy),
         )));
     } else if app.search.results.is_empty() {
         lines.push(Line::from(Span::styled(
-            format!(
-                "  {}",
-                t(lang, "Type a city, ENTER to search, ESC to cancel")
+            fit(
+                &format!(
+                    "  {}",
+                    t(lang, "Type a city, ENTER to search, ESC to cancel")
+                ),
+                width,
             ),
             Style::default().fg(colors.dim),
         )));
     } else {
         for (i, city) in app.search.results.iter().enumerate() {
             let selected = i == app.search.selected;
-            let text = format!(
-                "  {}{}, {}  {:.2},{:.2}  {}",
-                if selected { "▶ " } else { "  " },
-                city.name,
-                city.country,
-                city.latitude,
-                city.longitude,
-                city.timezone
+            let marker = if selected {
+                if app.config.ascii { ">" } else { "▶" }
+            } else {
+                " "
+            };
+            let saved = if app.config.has_city(city) {
+                saved_mark
+            } else {
+                " "
+            };
+            let left = format!("{marker} {saved} {}, {}", city.name, city.country);
+            let right = format!(
+                "{:.2},{:.2}  {}",
+                city.latitude, city.longitude, city.timezone
             );
+            let text = lr(&left, &right, width.saturating_sub(4));
             lines.push(Line::from(Span::styled(
-                text,
+                format!("  {text}  "),
                 if selected {
                     Style::default()
                         .fg(colors.accent)
@@ -3992,8 +4012,13 @@ fn draw_search(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
             )));
         }
         lines.push(Line::from(""));
+        let hint = format!(
+            "{} · {saved_mark} {}",
+            t(lang, "↑/↓ select · ENTER add/open · ESC cancel"),
+            t(lang, "saved")
+        );
         lines.push(Line::from(Span::styled(
-            format!("  {}", t(lang, "↑/↓ select · ENTER add · ESC cancel")),
+            fit(&format!("  {hint}"), width.saturating_sub(2)),
             Style::default().fg(colors.dim),
         )));
     }
@@ -5308,7 +5333,7 @@ fn localized_label(app: &App, key: &'static str) -> String {
 mod tests {
     use super::*;
     use crate::config::Config;
-    use crate::model::ProviderId;
+    use crate::model::{City, ProviderId};
     use std::time::{Duration, Instant};
 
     fn demo_app() -> App {
@@ -5503,6 +5528,36 @@ mod tests {
         assert!(
             ink(&early) < ink(&settled),
             "the curve should still be growing early in the rotation"
+        );
+    }
+
+    #[test]
+    fn add_city_screen_marks_saved_cities() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        let mut app = demo_app();
+        app.overlay = Overlay::Search;
+        app.search.query = "Berlin".into();
+        app.search.results = vec![
+            City::new("Berlin", "DE", 52.52, 13.405, "Europe/Berlin"),
+            City::new("Beijing", "CN", 39.9042, 116.4074, "Asia/Shanghai"),
+        ];
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        terminal.draw(|f| draw(f, &app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        let mut text = String::new();
+        for y in 0..24 {
+            for x in 0..80 {
+                text.push_str(buffer[(x, y)].symbol());
+            }
+        }
+        assert!(text.contains("ADD CITY"), "{text}");
+        assert!(text.contains("Berlin"), "{text}");
+        assert!(text.contains("Beijing"), "{text}");
+        assert!(
+            text.contains('✓'),
+            "a saved city should be marked as already added"
         );
     }
 

@@ -51,7 +51,7 @@ Demo data at 120×40:
 │ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
 └━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
- [q] quit  [r] refresh  [c] city  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
+ [q] quit  [r] refresh  [c] add  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
 ```
 
 ## Features
@@ -109,8 +109,8 @@ Demo data at 120×40:
   switches, and forecast-day changes animate only the curve; selecting another
   day also slides the seven-day marker.
 - Runtime language switch between English and Simplified Chinese.
-- Multiple cities with independent time zones, a city board, city search, and
-  IP-based geolocation.
+- Multiple cities with independent time zones, a city board, an add-city
+  search that marks cities you already saved, and IP-based geolocation.
 - Configurable weather and air-quality providers, units, refresh interval,
   presentation speed, and details-readout rotation; animations can be toggled.
 - Cached data per city/provider. If a refresh fails, the last snapshot stays on
@@ -168,8 +168,8 @@ screen when one is available.
 | --- | --- |
 | `q` / `Esc` / `Ctrl-C` | Quit |
 | `r` | Refresh all cities |
-| `c` | City search |
-| `m` | City board |
+| `c` | Add city (search) |
+| `m` | City board (`a` or `c` inside also opens the add-city search) |
 | `,` / `.` | Previous / next stage |
 | `Tab` / `Ctrl+Tab` | Next / previous stage (reaches `VIS`, `PRESS`, `WEEK`) |
 | `1`–`9` / `0` | Jump to the first ten stages (`DETAILS` … `VIS`) |
@@ -186,12 +186,17 @@ screen when one is available.
 | `n` | Back to now |
 | `i` / `v` | Toggle the full-screen curve / data page (except on `DETAILS`); on `DIR`, curve / compass |
 | `p` | Presentation mode |
-| `a` | Toggle animations |
+| `a` | Toggle animations (inside the city board: add a city) |
 | `d` | Switch to demo data |
 | `?` | Help |
 | `Ctrl-C` | Quit from anywhere |
 
-In overlays: `↑`/`↓` select, `Enter` confirm, `Esc` close.
+In overlays: `↑`/`↓` select, `Enter` confirm, `Esc` close. The add-city
+screen searches Open-Meteo's geocoder as soon as you press `Enter`, lists five
+matches with coordinates and time zones, and marks cities already in your
+board with `✓` (`+` in ASCII mode). Selecting a saved city simply switches to
+it; selecting a new one adds it. Opened from the board, the screen returns
+there so several cities can be added in a row.
 
 ## Data and providers
 
