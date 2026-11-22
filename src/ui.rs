@@ -389,6 +389,149 @@ fn error_summary(app: &App, err: &str) -> String {
     t(app.lang(), key).to_string()
 }
 
+struct NowRow {
+    label: &'static str,
+    value: String,
+    color: Color,
+}
+
+/// Current-observation rows for the NOW panel. The AQI band and UV band are
+/// optional: when the panel is too narrow, keep the number and its colour
+/// rather than clipping a word or touching the border.
+fn now_metric_rows(app: &App, data: &WeatherData, colors: Palette, width: usize) -> Vec<NowRow> {
+    let lang = app.lang();
+    let units = app.units();
+    let aqi = data.air.as_ref().map(|a| a.us_aqi);
+    let cat = AqiCategory::from_aqi(aqi);
+    let air_off = data.air.is_none() && app.config.air_provider == AirProvider::Off;
+    let aqi_text = aqi.map(|v| format!("{v:.0}")).unwrap_or_else(|| "—".into());
+    let aqi_color = if aqi.is_some() {
+        colors.aqi(cat)
+    } else {
+        colors.dim
+    };
+    let mut rows = vec![
+        NowRow {
+            label: "HUM",
+            value: format!("{:.0}%", data.current.humidity),
+            color: colors.text,
+        },
+        NowRow {
+            label: "WIND",
+            value: wind(data.current.wind_speed, units),
+            color: colors.text,
+        },
+        NowRow {
+            label: "AIR",
+            value: aqi_text.clone(),
+            color: aqi_color,
+        },
+        NowRow {
+            label: "UV",
+            value: format!("{:.1}", data.current.uv),
+            color: colors.temp,
+        },
+        NowRow {
+            label: "VIS",
+            value: visibility(data.current.visibility, units),
+            color: colors.text,
+        },
+        NowRow {
+            label: "PRESS",
+            value: pressure(data.current.pressure, units),
+            color: colors.text,
+        },
+    ];
+
+    let gutter = rows
+        .iter()
+        .map(|r| width_of(t(lang, r.label)))
+        .max()
+        .unwrap_or(0);
+    let avail = width.saturating_sub(2);
+    let fits = |value: &str| gutter + 1 + width_of(value) <= avail;
+
+    let air = if air_off {
+        Some(format!("{} {}", aqi_text, t(lang, "OFF")))
+    } else if aqi.is_some() {
+        Some(format!("{} {}", aqi_text, t(lang, cat.key())))
+    } else {
+        None
+    };
+    if let Some(air) = air
+        && fits(&air)
+    {
+        rows[2].value = air;
+    }
+
+    let uv = format!("{} {}", rows[3].value, uv_band(app, data.current.uv));
+    if fits(&uv) {
+        rows[3].value = uv;
+    }
+    rows
+}
+
+/// Today's high and low. The daily summary is authoritative, but a live
+/// reading outside it still has to be shown.
+fn now_high_low(data: &WeatherData, units: Units, lang: Lang) -> String {
+    let high = data
+        .current
+        .temp
+        .max(data.daily.first().map_or(data.current.temp, |d| d.tmax));
+    let low = data
+        .current
+        .temp
+        .min(data.daily.first().map_or(data.current.temp, |d| d.tmin));
+    format!(
+        "{} {}   {} {}",
+        t(lang, "H"),
+        temp_short(high, units),
+        t(lang, "L"),
+        temp_short(low, units)
+    )
+}
+
+/// Condition and feels-like share one centred row. It is the widest text in
+/// the panel at 80 columns, so the full reading gives way to the rounded one,
+/// then to the condition alone, always keeping a one-cell margin.
+fn now_condition_line(
+    lang: Lang,
+    cond: Condition,
+    feels: f32,
+    units: Units,
+    colors: Palette,
+    width: usize,
+) -> Line<'static> {
+    let condition = t(lang, cond.key()).to_string();
+    let room = width.saturating_sub(2);
+    let mut label = format!("{} {}", t(lang, "FEELS"), temp(feels, units));
+    let mut combined = format!("{condition} · {label}");
+    if width_of(&combined) > room {
+        label = format!("{} {}", t(lang, "FEELS"), temp_short(feels, units));
+        combined = format!("{condition} · {label}");
+    }
+    if width_of(&combined) > room {
+        return Line::from(Span::styled(
+            center(&clip(&condition, room), width),
+            Style::default()
+                .fg(colors.text)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    let pad = width.saturating_sub(width_of(&combined)) / 2;
+    Line::from(vec![
+        Span::raw(" ".repeat(pad)),
+        Span::styled(
+            condition,
+            Style::default()
+                .fg(colors.text)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" · ", Style::default().fg(colors.dim)),
+        Span::styled(label, Style::default().fg(colors.secondary)),
+    ])
+}
+
 fn draw_now(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
     let block = panel(app, t(app.lang(), "NOW"), colors.accent, colors);
     let inner = block.inner(area);
@@ -439,134 +582,146 @@ fn draw_now(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         app.config.ascii,
         app.icon_frame(),
     );
-    let tiny = inner.height < 15;
-    let narrow = width < 24;
-    let airy = inner.height >= 16;
-    let roomy = inner.height >= 17;
-    let mut lines: Vec<Line<'static>> = Vec::new();
+    let lang = app.lang();
+    let compact = inner.height < 15;
+    let short_icon = inner.height < 18;
     let icon_color = if data.current.is_day {
         colors.temp
     } else {
         colors.secondary
     };
-    if tiny {
-        // Two half-rows of a cloud read as a glitch; a single glyph plus the
-        // big temperature is cleaner at this height.
-        lines.push(Line::from(Span::styled(
-            center(
-                compact_icon(cond, data.current.is_day, app.config.ascii),
-                width,
-            ),
-            Style::default().fg(icon_color),
-        )));
+    let temp_style = Style::default()
+        .fg(temp_color(data.current.temp, colors))
+        .add_modifier(Modifier::BOLD);
+
+    let mut top: Vec<Line<'static>> = Vec::new();
+    let mut middle: Vec<Line<'static>> = Vec::new();
+    if compact {
+        // One compact glyph plus the current reading replaces the large art
+        // when seven metric rows and the greeting must share eleven rows.
+        let head = format!(
+            "{} {}",
+            compact_icon(cond, data.current.is_day, app.config.ascii),
+            temp(data.current.temp, app.units())
+        );
+        top.push(Line::from(Span::styled(center(&head, width), temp_style)));
+        top.push(now_condition_line(
+            lang,
+            cond,
+            data.current.feels,
+            app.units(),
+            colors,
+            width,
+        ));
     } else {
-        for line in &icon {
-            lines.push(Line::from(Span::styled(
-                center(line, width),
+        if short_icon {
+            top.push(Line::from(Span::styled(
+                center(
+                    compact_icon(cond, data.current.is_day, app.config.ascii),
+                    width,
+                ),
                 Style::default().fg(icon_color),
             )));
+        } else {
+            for line in &icon {
+                top.push(Line::from(Span::styled(
+                    center(line, width),
+                    Style::default().fg(icon_color),
+                )));
+            }
         }
-        if airy {
-            lines.push(Line::from(""));
+        let mut temp_art = art::big_temp_with(data.current.temp, app.units(), app.config.ascii);
+        if temp_art.iter().any(|line| width_of(line) > width) {
+            temp_art = art::big_temp_int(data.current.temp, app.units(), app.config.ascii);
         }
+        if temp_art.iter().any(|line| width_of(line) > width) {
+            temp_art = vec![temp(data.current.temp, app.units())];
+        }
+        for line in temp_art {
+            middle.push(Line::from(Span::styled(center(&line, width), temp_style)));
+        }
+
+        middle.push(now_condition_line(
+            lang,
+            cond,
+            data.current.feels,
+            app.units(),
+            colors,
+            width,
+        ));
     }
-    for line in art::big_temp_with(data.current.temp, app.units(), app.config.ascii) {
-        lines.push(Line::from(Span::styled(
-            center(&line, width),
-            Style::default()
-                .fg(temp_color(data.current.temp, colors))
-                .add_modifier(Modifier::BOLD),
+
+    let hl = now_high_low(data, app.units(), lang);
+
+    let rows = now_metric_rows(app, data, colors, width);
+    let gutter = rows
+        .iter()
+        .map(|r| width_of(t(lang, r.label)))
+        .max()
+        .unwrap_or(0);
+    let block_w = rows
+        .iter()
+        .map(|r| gutter + 1 + width_of(&r.value))
+        .max()
+        .unwrap_or(0)
+        .min(width);
+    let left = width.saturating_sub(block_w) / 2;
+    let mut metrics: Vec<Line<'static>> = Vec::new();
+    metrics.push(Line::from(clip_spans(
+        vec![
+            Span::raw(" ".repeat(left)),
+            Span::styled(hl, Style::default().fg(colors.dim)),
+        ],
+        width,
+    )));
+    for row in rows {
+        metrics.push(Line::from(clip_spans(
+            vec![
+                Span::raw(" ".repeat(left)),
+                Span::styled(
+                    pad(t(lang, row.label), gutter),
+                    Style::default().fg(colors.dim),
+                ),
+                Span::raw(" "),
+                Span::styled(row.value, Style::default().fg(row.color)),
+            ],
+            width,
         )));
     }
-    lines.push(Line::from(Span::styled(
-        center(t(app.lang(), cond.key()), width),
-        Style::default()
-            .fg(colors.text)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
-        center(
-            &format!(
-                "{} {}",
-                t(app.lang(), "FEELS"),
-                temp(data.current.feels, app.units())
-            ),
-            width,
-        ),
-        Style::default().fg(colors.secondary),
-    )));
-    if !tiny && airy {
-        lines.push(Line::from(""));
-    }
-    let high = data
-        .current
-        .temp
-        .max(data.daily.first().map_or(data.current.temp, |d| d.tmax));
-    let low = data
-        .current
-        .temp
-        .min(data.daily.first().map_or(data.current.temp, |d| d.tmin));
-    let hl = if narrow {
-        format!(
-            "{} {}  {} {}  {} {:.0}%",
-            t(app.lang(), "H"),
-            temp_short(high, app.units()),
-            t(app.lang(), "L"),
-            temp_short(low, app.units()),
-            t(app.lang(), "HUM"),
-            data.current.humidity
-        )
-    } else {
-        format!(
-            "{} {}   {} {}   {} {:.0}%",
-            t(app.lang(), "H"),
-            temp_short(high, app.units()),
-            t(app.lang(), "L"),
-            temp_short(low, app.units()),
-            t(app.lang(), "HUM"),
-            data.current.humidity
-        )
-    };
-    let hl_fit = if width_of(&hl) <= width {
-        hl
-    } else {
-        format!(
-            "{}{} {}{} {}{:.0}%",
-            t(app.lang(), "H"),
-            temp_short(high, app.units()),
-            t(app.lang(), "L"),
-            temp_short(low, app.units()),
-            t(app.lang(), "HUM"),
-            data.current.humidity
-        )
-    };
-    lines.push(Line::from(Span::styled(
-        center(&hl_fit, width),
-        Style::default().fg(colors.dim),
-    )));
-    lines.push(Line::from(Span::styled(
-        center(
-            &format!(
-                "{} {}",
-                t(app.lang(), "WIND"),
-                wind(data.current.wind_speed, app.units())
-            ),
-            width,
-        ),
-        Style::default().fg(colors.dim),
-    )));
-    if roomy {
-        lines.push(Line::from(""));
-    }
+
     let greeting = astro::greeting_key(app.active_city().local_now().hour());
-    let mut footer = format!("{}  ·  {}", t(app.lang(), greeting), app.cursor_label());
-    if width_of(&footer) > width {
-        footer = t(app.lang(), greeting).to_string();
+    // A centred line that exactly fills the inner width sits flush against
+    // both borders; keep two spare cells so the greeting always breathes.
+    let room = width.saturating_sub(2);
+    let mut footer = format!("{}  ·  {}", t(lang, greeting), app.cursor_label());
+    if width_of(&footer) > room {
+        footer = t(lang, greeting).to_string();
     }
-    lines.push(Line::from(Span::styled(
+    if width_of(&footer) > room {
+        footer = clip(&footer, room);
+    }
+    let greeting_line = Line::from(Span::styled(
         center(&footer, width),
         Style::default().fg(colors.accent),
-    )));
+    ));
+
+    // Blank lines are a luxury: at 120x40 the mandatory content is exactly
+    // 18 rows. Add separators only when the panel is taller.
+    let mandatory = top.len() + middle.len() + metrics.len() + 1;
+    let spare = (inner.height as usize).saturating_sub(mandatory);
+    let mut lines = top;
+    if spare > 0 {
+        lines.push(Line::from(""));
+    }
+    lines.extend(middle);
+    if spare > 1 {
+        lines.push(Line::from(""));
+    }
+    lines.extend(metrics);
+    if spare > 2 {
+        lines.push(Line::from(""));
+    }
+    lines.push(greeting_line);
     lines.truncate(inner.height as usize);
     if inner.height as usize > lines.len() {
         let pad = (inner.height as usize - lines.len()) / 2;
@@ -5333,7 +5488,7 @@ fn localized_label(app: &App, key: &'static str) -> String {
 mod tests {
     use super::*;
     use crate::config::Config;
-    use crate::model::{City, ProviderId};
+    use crate::model::{AirQuality, City, ProviderId};
     use std::time::{Duration, Instant};
 
     fn demo_app() -> App {
@@ -5580,6 +5735,219 @@ mod tests {
             !text.contains("NUMBERS"),
             "DETAILS should not offer a numeric page"
         );
+    }
+
+    fn screen_lines(app: &App, width: u16, height: u16) -> Vec<String> {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
+        terminal.draw(|f| draw(f, app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        (0..height)
+            .map(|y| {
+                (0..width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect()
+    }
+
+    /// The NOW panel is the left column; return its inner cells with the
+    /// borders and the DETAILS column stripped.
+    fn now_inner_lines(lines: &[String], panel_width: usize) -> Vec<String> {
+        let mut inner = Vec::new();
+        let mut inside = false;
+        for line in lines {
+            let cells: Vec<char> = line.chars().collect();
+            if !inside {
+                let head: String = cells.iter().take(panel_width).collect();
+                let compact: String = head.chars().filter(|ch| !ch.is_whitespace()).collect();
+                if head.starts_with('┌') && (head.contains("NOW") || compact.contains("此刻")) {
+                    inside = true;
+                }
+                continue;
+            }
+            match cells.first() {
+                Some('│') => inner.push(cells.iter().skip(1).take(panel_width - 2).collect()),
+                Some('└') => break,
+                _ => {}
+            }
+        }
+        inner
+    }
+
+    #[test]
+    fn now_metrics_use_the_current_observation() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        {
+            let data = app.data[0].as_mut().expect("demo data");
+            data.current.temp = 2.0;
+            data.current.humidity = 41.4;
+            data.current.wind_speed = 23.0;
+            data.current.uv = 4.6;
+            data.current.visibility = 12.34;
+            data.current.pressure = 1007.2;
+            data.air = Some(AirQuality {
+                us_aqi: 123.0,
+                pm25: 88.0,
+                pm10: 120.0,
+            });
+            // Hourly and daily aggregates must not leak into the added rows.
+            for hour in &mut data.hourly {
+                hour.humidity = 99.0;
+                hour.wind_speed = 99.0;
+                hour.uv = 11.0;
+                hour.visibility = 99.0;
+                hour.pressure = 900.0;
+            }
+            if let Some(day) = data.daily.first_mut() {
+                day.tmax = 9.0;
+                day.tmin = -4.0;
+                day.uv_max = 12.0;
+                day.aqi_max = Some(400.0);
+            }
+        }
+        let data = app.data[0].as_ref().expect("demo data");
+        let rows = now_metric_rows(&app, data, colors, 26);
+        let labels: Vec<&str> = rows.iter().map(|row| row.label).collect();
+        assert_eq!(labels, ["HUM", "WIND", "AIR", "UV", "VIS", "PRESS"]);
+        assert_eq!(rows[0].value, "41%");
+        assert_eq!(rows[1].value, "23 km/h");
+        assert_eq!(rows[2].value, "123 SENSITIVE");
+        assert_eq!(rows[2].color, colors.aqi(AqiCategory::Sensitive));
+        assert_eq!(rows[3].value, "4.6 MODERATE");
+        assert_eq!(rows[4].value, "12.3 km");
+        assert_eq!(rows[5].value, "1007 hPa");
+        assert_eq!(now_high_low(data, Units::Metric, Lang::En), "H 9°   L -4°");
+
+        // A reading beyond today's summary still wins.
+        app.data[0].as_mut().expect("demo data").current.temp = 14.0;
+        let data = app.data[0].as_ref().expect("demo data");
+        assert_eq!(now_high_low(data, Units::Metric, Lang::En), "H 14°   L -4°");
+    }
+
+    #[test]
+    fn now_metrics_drop_long_bands_before_clipping() {
+        let mut app = demo_app();
+        let colors = Palette::for_hour(12);
+        {
+            let data = app.data[0].as_mut().expect("demo data");
+            data.air = Some(AirQuality {
+                us_aqi: 356.0,
+                pm25: 280.0,
+                pm10: 400.0,
+            });
+            data.current.uv = 10.5;
+        }
+        let data = app.data[0].as_ref().expect("demo data");
+        let rows = now_metric_rows(&app, data, colors, 20);
+        assert_eq!(rows[2].value, "356");
+        assert_eq!(rows[2].color, colors.aqi(AqiCategory::Hazardous));
+
+        app.config.lang = Lang::Zh;
+        let rows = now_metric_rows(&app, data, colors, 20);
+        let labels: Vec<&str> = rows.iter().map(|row| row.label).collect();
+        assert_eq!(labels, ["HUM", "WIND", "AIR", "UV", "VIS", "PRESS"]);
+        let rendered: String = rows
+            .iter()
+            .map(|row| format!("{} {}", t(Lang::Zh, row.label), row.value))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let expected = [
+            format!("湿度 {:.0}%", data.current.humidity),
+            format!("风 {}", wind(data.current.wind_speed, app.units())),
+            "空气 356".to_string(),
+            "紫外线 10.5".to_string(),
+            format!(
+                "能见度 {}",
+                visibility(data.current.visibility, app.units())
+            ),
+            format!("气压 {}", pressure(data.current.pressure, app.units())),
+        ];
+        for expected in expected {
+            assert!(
+                rendered.contains(&expected),
+                "{expected} missing:\n{rendered}"
+            );
+        }
+    }
+
+    #[test]
+    fn now_panel_stacks_every_metric_with_margins() {
+        let mut app = demo_app();
+        app.config.animations = false;
+        let greeting = t(
+            Lang::En,
+            astro::greeting_key(app.active_city().local_now().hour()),
+        );
+        let data = app.data[0].as_ref().expect("demo data");
+        let expected = [
+            ("HUM", format!("{:.0}%", data.current.humidity)),
+            ("WIND", wind(data.current.wind_speed, app.units())),
+            (
+                "AIR",
+                format!("{:.0}", data.air.as_ref().expect("air").us_aqi),
+            ),
+            ("UV", format!("{:.1}", data.current.uv)),
+            ("VIS", visibility(data.current.visibility, app.units())),
+            ("PRESS", pressure(data.current.pressure, app.units())),
+        ];
+        for (width, height, panel_width) in [(120u16, 40u16, 28usize), (80, 24, 24)] {
+            let lines = screen_lines(&app, width, height);
+            let inner = now_inner_lines(&lines, panel_width);
+            let text = inner.join("\n");
+            for (label, value) in &expected {
+                let row = inner
+                    .iter()
+                    .find(|line| line.contains(label))
+                    .unwrap_or_else(|| panic!("{width}x{height}: {label} missing\n{text}"));
+                assert!(
+                    row.contains(value),
+                    "{width}x{height}: {label} row lost {value:?}: {row:?}"
+                );
+                assert!(
+                    row.starts_with(' ') && row.ends_with(' '),
+                    "{width}x{height}: {label} row touches a border: {row:?}"
+                );
+            }
+            let pair = inner
+                .iter()
+                .find(|line| line.contains("H ") && line.contains("L "))
+                .unwrap_or_else(|| panic!("{width}x{height}: high/low missing\n{text}"));
+            assert!(pair.starts_with(' ') && pair.ends_with(' '), "{pair:?}");
+            let greeting_row = inner
+                .iter()
+                .find(|line| line.contains(&greeting))
+                .unwrap_or_else(|| panic!("{width}x{height}: greeting missing\n{text}"));
+            assert!(
+                greeting_row.starts_with(' ') && greeting_row.ends_with(' '),
+                "{width}x{height}: greeting touches a border: {greeting_row:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn now_panel_speaks_chinese_at_both_sizes() {
+        let mut app = demo_app();
+        app.config.lang = Lang::Zh;
+        app.config.animations = false;
+        for (width, height, panel_width) in [(120u16, 40u16, 28usize), (80, 24, 24)] {
+            let inner = now_inner_lines(&screen_lines(&app, width, height), panel_width);
+            // TestBackend pads the second cell of a wide CJK glyph with a
+            // space, so compare the labels without whitespace.
+            let text: String = inner
+                .join("")
+                .chars()
+                .filter(|ch| !ch.is_whitespace())
+                .collect();
+            for label in ["湿度", "风", "空气", "紫外线", "能见度", "气压"] {
+                assert!(
+                    text.contains(label),
+                    "{width}x{height}: {label} missing\n{text:?}"
+                );
+            }
+        }
     }
 
     #[test]

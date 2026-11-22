@@ -14,31 +14,31 @@ Demo data at 120×40:
 ```
 ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
 ║  █▀█ █░█ █▀ ▀█▀ █▀█ █▀█ █▀▄▀█  // WEATHER STATION                                   Beijing, CN  ·  39.90°N 116.41°E ║
-║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-10 · 20:23 +08:00                            CLEAR  ·  ◈ DEMO  ·  EN  ·  Demo ║
+║  █▀▄ █▄█ ▄█ ░█░ █▄█ █▀▄ █░▀░█  2026-11-22 · 10:38 +08:00                    PARTLY CLOUDY  ·  ◈ DEMO  ·  EN  ·  Demo ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 ┌ NOW ─────────────────────┐ ┌ DETAILS ────────────────────────────────────────────────────────────────────────────────┐
-│             .--.         │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
-│            /    \        │ │  CURRENT CONDITIONS · TUE 10                                                            │
-│            \    /        │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
-│             `--'         │ │  ● AQI   54        MODERATE                   ● SUN   06:53 → 17:04                     │
-│                          │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  NEW MOON 0%                       │
-│   ████      █  █ ██      │ │  ● FEELS 0.1°C     ▼2.3°                      ● UV    0.0       LOW                     │
-│      █      █  █ █ █     │ │  ● WIND  8 km/h    FROM E ← · Bft 2           ● VIS   28.0 km                           │
-│   ████      ████ ██      │ │  ● GUSTS 17 km/h   Bft 2                      ● PRESS 1018 hPa  → STEADY                │
-│   █            █         │ │  ▌ READOUT · 24H TEMPERATURE ─────────────────────────────────────────────── 1/11  14s  │
-│   ████  ██     █         │ │  15° ┤                       ⢀⣀⣀⣀⣀⣠⡤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢤⣠⣀⣀⣀⣀⣀              ┊            │
-│          CLEAR           │ │   5° ┤  ⢀⣀⣀⣀⣀⣀⣀⣠⠤⣤⡤⢤⣴⡒⠲⠶⠖⠫⠟⠋⠙⠛⠂⠈⠉                         ⠐⠒⠊⠩⠭⠍⢉⣓⡒⢒⣲⠶⠤⣤⡤⢤⣤◆⣀⣀⣀⣀⣀⣀      │
-│       FEELS 0.1°C        │ │  -5° ┤⠉⠙⠛⠂⠈⠉⠁⠈⠉⠁⠈⠁                                                        ⠉┊⠈⠉⠁⠐⠒⠊⠙⠛⠋⠩⠭⠍│
-│                          │ │       00h─────────────────06h──────────────────12h─────────────────18h───────────────24h│
-│  H 14°   L 2°   HUM 58%  │ │              00    02    04    06    08    10    12    14    16    18    20    22       │
-│       WIND 8 km/h        │ │              1°    2°    5°    8°   10°   12°   12°   10°    8°    5°    2°    1°       │
-│                          │ │              *     *     *     *    (c)   (c)   (c)   (c)   (c)   (c)    *     *        │
-│  GOOD EVENING  ·  20:23  │ │  ● 20:23  2.4°C  FEELS 0.1°C  WIND E 8 km/h                                             │
-│                          │ │  00h──────────06h───────────12h──────────18h──●─────24h                                 │
+│          \  /            │ │  [DETAILS]  TEMP   RAIN   WIND   DIR   MOON   SUN   AIR   UV   VIS   PRESS   WEEK       │
+│         .-. .--.         │ │  CURRENT CONDITIONS · SUN 22                                                            │
+│          (  (    )       │ │  ▌ AIR & WIND ────────────────────────────    ▌ SKY & LIGHT ────────────────────────────│
+│           `--`--'        │ │  ● AQI   50        GOOD                       ● SUN   07:07 → 16:55                     │
+│    █    █      ████ ██   │ │  ● PM2.5 14 µg/m³  PM10 21                    ● MOON  WAXING GIBBOUS 93%                │
+│    █    █      █    █ █  │ │  ● FEELS 11.9°C    ▲0.3°                      ● UV    1.4       LOW                     │
+│    █    █      ████ ██   │ │  ● WIND  16 km/h   FROM E ← · Bft 3           ● VIS   28.0 km                           │
+│    █    █      █  █      │ │  ● GUSTS 25 km/h   Bft 3                      ● PRESS 1019 hPa  → STEADY                │
+│    █    █  ██  ████      │ │  ▌ READOUT · 24H TEMPERATURE ─────────────────────────────────────────────── 1/11  15s  │
+│      PARTLY CLOUDY       │ │  15° ┤                       ⢀⣀⣀⣀⣀⣠⡤⠤⠤⠤⠤⠤⠤◆⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢤⣠⣀⣀⣀⣀⣀                           │
+│      H 14°   L 3°        │ │   5° ┤  ⢀⣀⣀⣀⣀⣀⣀⣠⠤⣤⡤⢤⣴⡒⠲⠶⠖⠫⠟⠋⠙⠛⠂⠈⠉         ┊               ⠐⠒⠊⠩⠭⠍⢉⣓⡒⢒⣲⠶⠤⣤⡤⢤⣤⣀⣀⣀⣀⣀⣀⣀      │
+│      HUM   58%           │ │  -5° ┤⠉⠙⠛⠂⠈⠉⠁⠈⠉⠁⠈⠁                        ┊                               ⠉⠁⠈⠉⠁⠐⠒⠊⠙⠛⠋⠩⠭⠍│
+│      WIND  16 km/h       │ │       00h─────────────────06h──────────────────12h─────────────────18h───────────────24h│
+│      AIR   50 GOOD       │ │              00    02    04    06    08    10    12    14    16    18    20    22       │
+│      UV    1.4 LOW       │ │              1°    2°    5°    8°   10°   12°   12°   10°    8°    5°    2°    1°       │
+│      VIS   28.0 km       │ │              *     *     *     *    (c)   (c)   (c)   (c)   (c)   (c)    *     *        │
+│      PRESS 1019 hPa      │ │  ● 10:38  11.6°C  FEELS 11.9°C  WIND E 16 km/h                                          │
+│  GOOD MORNING  ·  10:38  │ │  00h──────────06h───────●───12h──────────18h────────24h                                 │
 └──────────────────────────┘ └─────────────────────────────────────────────────────────────────────────────────────────┘
 
 ┌ 7-DAY OUTLOOK ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│     TODAY      │     WED 11     │     THU 12     │     FRI 13     │     SAT 14     │     SUN 15     │     MON 16     │
+│     TODAY      │     MON 23     │     TUE 24     │     WED 25     │     THU 26     │     FRI 27     │     SAT 28     │
 │     \  /       │       .--.     │       .--.     │       .--.     │       .--.     │     _ _ _ _ _  │      \   /     │
 │    .-. .--.    │    .-(    ).   │    .-(    ).   │    .-(    ).   │    .-(    ).   │      _ _ _ _   │       .-.      │
 │     (  (    )  │  (___(____)__) │  (___(____)__) │  (___(____)__) │  (___(____)__) │     _ _ _ _ _  │    --(   )--   │
@@ -51,11 +51,15 @@ Demo data at 120×40:
 │ WIND ← 14 km/h │ WIND ↑ 17 km/h │ WIND ↗ 20 km/h │ WIND → 23 km/h │ WIND ↘ 26 km/h │ WIND ← 29 km/h │ WIND ↙ 32 km/h │
 └━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
- [q] quit  [r] refresh  [c] add  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help
+ [q] quit  [r] refresh  [c] add  [m] board  [s] settings  [l] EN/中  [Tab] slide  [p] present  [?] help   SRC:DEMO
 ```
 
 ## Features
 
+- The NOW column stacks today's high/low, humidity, wind, AQI, UV, visibility,
+  and pressure as seven labelled rows. The live readings use the current
+  observation only — no trend, history, or daily peak. At 80×24 the panel
+  drops the large art to a one-line icon so all seven rows still fit.
 - Current temperature, feels-like, humidity, pressure trend, visibility, UV,
   gusts, Beaufort force, and an artistic wind compass. Its needle is an
   F-shaped wind barb that points at the wind source, sweeps from north on
@@ -138,7 +142,8 @@ For a first run without network access:
 ```
 
 Recommended terminal size is 120×40. 80×24 is supported, and the NOW column
-narrows below 94 columns wide. Resize at any time; the UI reflows.
+narrows below 94 columns wide without dropping any of its seven readings.
+Resize at any time; the UI reflows.
 
 ### Command-line options
 

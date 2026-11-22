@@ -1,5 +1,5 @@
 use crate::astro::MoonInfo;
-use crate::model::{Condition, Units};
+use crate::model::{Condition, Units, temp_short};
 
 pub fn logo(ascii: bool) -> [&'static str; 2] {
     if ascii {
@@ -687,6 +687,17 @@ pub fn big_temp_with(value: f32, units: Units, ascii: bool) -> Vec<String> {
         Units::Metric => format!("{value:.1}°"),
         Units::Imperial => format!("{:.1}°", value * 9.0 / 5.0 + 32.0),
     };
+    big_glyph_text(&text, ascii)
+}
+
+/// Rounded fallback for a narrow NOW panel. The one-decimal art can be wider
+/// than the panel for negative double-digit readings, which used to clip the
+/// degree mark against the border.
+pub fn big_temp_int(value: f32, units: Units, ascii: bool) -> Vec<String> {
+    big_glyph_text(&temp_short(value, units), ascii)
+}
+
+fn big_glyph_text(text: &str, ascii: bool) -> Vec<String> {
     let pick = if ascii { glyph_ascii } else { glyph };
     let mut glyphs: Vec<[&str; 5]> = Vec::new();
     for ch in text.chars() {
