@@ -95,7 +95,8 @@ Demo data at 120×40:
   rasterized to braille. A time cursor keeps the chart, readout, and compass in
   sync. UV, visibility, and pressure each get their own curve and axis range.
 - A braille lunar disc with a 2×4 dot grid, Lambertian shading, earthshine,
-  limb darkening, and shallow maria. `--ascii` falls back to `. : + #`. The
+  limb darkening, and shallow maria, drawn entirely in white so the dot
+  density carries the phase. `--ascii` falls back to `. : + #`. The
   moon page also shows moonrise, moonset, next full moon, Earth distance, a
   phase dial, and a full-month calendar. `[` / `]` step the selected day on
   day-based pages instead of moving an hourly cursor.

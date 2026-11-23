@@ -2335,13 +2335,14 @@ fn sun_summary(app: &App, data: &WeatherData, day: usize, date: NaiveDate) -> St
     )
 }
 
-fn shade_color(shade: art::MoonShade, colors: Palette) -> Color {
+/// The moon is deliberately achromatic. Phase, craters, and the limb are all
+/// encoded in glyph density, so the disc does not need amber/blue shading; a
+/// single white foreground keeps it reading as the moon rather than as a
+/// colored chart. `None` stays reset so the space around the disc is untouched.
+fn shade_color(shade: art::MoonShade) -> Color {
     match shade {
-        art::MoonShade::Lit => colors.temp,
-        art::MoonShade::Mid => colors.accent,
-        art::MoonShade::Dim => colors.secondary,
-        art::MoonShade::Dark => colors.dim,
         art::MoonShade::None => Color::Reset,
+        _ => Color::White,
     }
 }
 
@@ -2723,7 +2724,7 @@ fn moon_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<Lin
                 let mut run = String::new();
                 let mut current: Option<Color> = None;
                 for cell in &disc[row - top] {
-                    let color = shade_color(cell.shade, colors);
+                    let color = shade_color(cell.shade);
                     if current != Some(color) {
                         push_run(&mut spans, &mut run, current);
                         current = Some(color);
@@ -2763,7 +2764,7 @@ fn moon_body(app: &App, colors: Palette, width: usize, height: usize) -> Vec<Lin
             let mut run = String::new();
             let mut current: Option<Color> = None;
             for cell in &disc[row - top] {
-                let color = shade_color(cell.shade, colors);
+                let color = shade_color(cell.shade);
                 if current != Some(color) {
                     push_run(&mut spans, &mut run, current);
                     current = Some(color);
@@ -5576,6 +5577,46 @@ mod tests {
     }
 
     #[test]
+    fn moon_disc_uses_white_only() {
+        use art::MoonShade;
+        for shade in [
+            MoonShade::Dark,
+            MoonShade::Dim,
+            MoonShade::Mid,
+            MoonShade::Lit,
+        ] {
+            assert_eq!(shade_color(shade), Color::White, "{shade:?}");
+        }
+        assert_eq!(shade_color(MoonShade::None), Color::Reset);
+    }
+
+    #[test]
+    fn moon_body_renders_the_disc_in_white_only() {
+        let app = demo_app();
+        let colors = Palette::for_hour(12);
+        let lines = moon_body(&app, colors, 80, 20);
+        let mut disc_spans = 0;
+        for line in &lines {
+            for span in &line.spans {
+                if span
+                    .content
+                    .chars()
+                    .any(|c| ('\u{2800}'..='\u{28ff}').contains(&c))
+                {
+                    disc_spans += 1;
+                    assert_eq!(
+                        span.style.fg,
+                        Some(Color::White),
+                        "disc span is not white: {:?}",
+                        span.content
+                    );
+                }
+            }
+        }
+        assert!(disc_spans > 0, "the moon page should draw a braille disc");
+    }
+
+    #[test]
     fn details_preview_fills_the_panel_with_the_stage_page() {
         let mut app = demo_app();
         let colors = Palette::for_hour(12);
@@ -5617,7 +5658,7 @@ mod tests {
             assert_eq!(lines.len(), 16, "{stage:?}");
             let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
             assert!(
-                text.contains(&t(Lang::En, stage_title(*stage))),
+                text.contains(t(Lang::En, stage_title(*stage))),
                 "{stage:?}: {text}"
             );
             let last = line_text(lines.last().expect("preview"));
@@ -5644,7 +5685,7 @@ mod tests {
             let text = lines.iter().map(line_text).collect::<Vec<_>>().join("\n");
             assert!(text.contains("READOUT"), "{text}");
             assert!(
-                text.contains(&t(Lang::En, stage_title(*stage))),
+                text.contains(t(Lang::En, stage_title(*stage))),
                 "{stage:?}: {text}"
             );
             for line in &lines {
@@ -5918,7 +5959,7 @@ mod tests {
             assert!(pair.starts_with(' ') && pair.ends_with(' '), "{pair:?}");
             let greeting_row = inner
                 .iter()
-                .find(|line| line.contains(&greeting))
+                .find(|line| line.contains(greeting))
                 .unwrap_or_else(|| panic!("{width}x{height}: greeting missing\n{text}"));
             assert!(
                 greeting_row.starts_with(' ') && greeting_row.ends_with(' '),
