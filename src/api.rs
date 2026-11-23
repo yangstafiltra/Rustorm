@@ -886,7 +886,11 @@ pub fn geolocate() -> Result<City> {
 
 // ---------------------------------------------------------------- merging
 
-pub fn refresh_all(config: &crate::config::Config, tx: std::sync::mpsc::Sender<crate::app::BgMsg>) {
+pub fn refresh_all(
+    config: &crate::config::Config,
+    tx: std::sync::mpsc::Sender<crate::app::BgMsg>,
+    epoch: u64,
+) {
     for (idx, city) in config.cities.iter().enumerate() {
         let tx = tx.clone();
         let city = city.clone();
@@ -894,7 +898,7 @@ pub fn refresh_all(config: &crate::config::Config, tx: std::sync::mpsc::Sender<c
         let air = config.air_provider;
         std::thread::spawn(move || {
             let result = fetch(&city, provider, air).map_err(|e| format!("{e:#}"));
-            let _ = tx.send(crate::app::BgMsg::CityData { idx, result });
+            let _ = tx.send(crate::app::BgMsg::CityData { epoch, idx, result });
         });
     }
 }

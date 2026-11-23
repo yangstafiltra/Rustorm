@@ -132,6 +132,10 @@ pub struct SearchState {
 
 pub enum BgMsg {
     CityData {
+        /// The config revision the request was issued against. `g` can move
+        /// every city by one row; an answer tagged with an old revision would
+        /// otherwise land on whichever city now owns that index.
+        epoch: u64,
         idx: usize,
         result: Result<WeatherData, String>,
     },
@@ -167,6 +171,8 @@ pub struct App {
     pub rx: Receiver<BgMsg>,
     pub pending_fetches: usize,
     pub last_refresh: Instant,
+    /// Bumped whenever the city list is reordered; see `BgMsg::CityData`.
+    pub fetch_epoch: u64,
     pub tick: u64,
     pub quit: bool,
     pub status: Option<(String, Instant)>,
@@ -205,6 +211,7 @@ impl App {
             tx,
             rx,
             pending_fetches: 0,
+            fetch_epoch: 0,
             last_refresh: Instant::now(),
             tick: 0,
             quit: false,
@@ -385,7 +392,13 @@ impl App {
     pub fn drain(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                BgMsg::CityData { idx, result } => {
+                BgMsg::CityData { epoch, idx, result } => {
+                    if epoch != self.fetch_epoch {
+                        // The list moved after this request went out (a `g`
+                        // placed the home city at the top), so `idx` no longer
+                        // names the city the answer is about.
+                        continue;
+                    }
                     self.pending_fetches = self.pending_fetches.saturating_sub(1);
                     if idx < self.data.len() {
                         self.loading[idx] = false;
@@ -432,7 +445,10 @@ impl App {
                 BgMsg::Geo(result) => match result {
                     Ok(city) => {
                         let name = city.name.clone();
-                        self.add_city(city);
+                        self.apply_location(city);
+                        if self.config.may_save {
+                            let _ = self.config.save();
+                        }
                         self.status = Some((
                             format!("{}: {name}", t(self.lang(), "MY LOCATION")),
                             Instant::now(),
@@ -733,7 +749,7 @@ impl App {
         self.pending_fetches = n;
         self.loading.fill(true);
         self.last_refresh = Instant::now();
-        api::refresh_all(&self.config, self.tx.clone());
+        api::refresh_all(&self.config, self.tx.clone(), self.fetch_epoch);
     }
 
     fn refresh_one(&mut self, idx: usize) {
@@ -743,13 +759,14 @@ impl App {
         let tx = self.tx.clone();
         let provider = self.config.provider;
         let air = self.config.air_provider;
+        let epoch = self.fetch_epoch;
         if idx < self.loading.len() {
             self.loading[idx] = true;
         }
         self.pending_fetches = self.pending_fetches.saturating_add(1);
         std::thread::spawn(move || {
             let result = api::fetch(&city, provider, air).map_err(|e| format!("{e:#}"));
-            let _ = tx.send(BgMsg::CityData { idx, result });
+            let _ = tx.send(BgMsg::CityData { epoch, idx, result });
         });
     }
 
@@ -798,6 +815,9 @@ impl App {
         self.errors = vec![None; n];
         self.loading = vec![false; n];
         self.pending_fetches = 0;
+        // The provider defines the shape of the data; an answer from the old
+        // one must not be stored as if the new one had produced it.
+        self.fetch_epoch = self.fetch_epoch.wrapping_add(1);
         self.stage_changed = Instant::now();
         self.load_caches();
         if self.config.provider == ProviderId::Demo {
@@ -890,9 +910,44 @@ impl App {
         self.status = Some((t(self.lang(), "loading").to_string(), Instant::now()));
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let result = api::geolocate().map_err(|e| format!("{e:#}"));
-            let _ = tx.send(BgMsg::Geo(result));
+            let city = api::geolocate().map_err(|e| format!("{e:#}"));
+            let _ = tx.send(BgMsg::Geo(city));
         });
+    }
+
+    /// The lookup landed. The home city becomes the first row and is already
+    /// selected, so the dashboard shows the user's own weather. `add_city`
+    /// cannot be reused here: it appends instead of moving the row to the
+    /// front.
+    fn apply_location(&mut self, city: City) {
+        let idx = self.config.place_home_city(city);
+        self.fetch_epoch = self.fetch_epoch.wrapping_add(1);
+        self.data.resize(self.config.cities.len(), None);
+        self.errors.resize(self.config.cities.len(), None);
+        self.loading.resize(self.config.cities.len(), false);
+        // The list moved, so every cached entry now sits under a different
+        // index. `refresh` wants the queue empty before it starts; the bulk
+        // loader below fills the queue again.
+        self.data.fill(None);
+        self.errors.fill(None);
+        self.loading.fill(false);
+        self.pending_fetches = 0;
+        self.load_caches();
+        self.selected_day = 0;
+        self.cursor_now = true;
+        self.cursor_hour = self.now_hour();
+        self.stage_changed = Instant::now();
+        self.compass_started = Instant::now();
+        if self.overlay == Overlay::CityBoard {
+            self.board_sel = idx;
+        }
+        if self.config.provider == ProviderId::Demo {
+            self.fill_demo();
+        } else {
+            // Everything is refreshed, not just the home city: the whole list
+            // shifted, so every other row lost its data too.
+            self.refresh();
+        }
     }
 
     fn search_key(&mut self, key: KeyEvent) {
@@ -1126,6 +1181,87 @@ fn strip_air(data: &mut WeatherData) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn demo_config() -> Config {
+        Config {
+            provider: ProviderId::Demo,
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn first_run_puts_the_device_location_at_the_top() {
+        let mut app = App::new(demo_config());
+        assert!(app.config.needs_location());
+        app.selected_day = 3;
+        app.cursor_now = false;
+        app.cursor_hour = 9;
+
+        let home = City::new("Fuzhou", "CN", 26.0745, 119.2965, "Asia/Shanghai");
+        app.apply_location(home);
+
+        assert_eq!(app.config.active, 0);
+        assert_eq!(app.active_city().name, "Fuzhou");
+        assert!(!app.config.needs_location(), "the lookup runs only once");
+        assert_eq!(app.selected_day, 0);
+        assert!(app.cursor_now);
+        assert_eq!(app.cursor_hour, app.now_hour());
+        assert_eq!(app.fetch_epoch, 1, "in-flight answers are invalidated");
+    }
+
+    #[test]
+    fn automatic_lookup_keeps_every_city_addressable() {
+        let mut app = App::new(demo_config());
+        let home = City::new("Fuzhou", "CN", 26.0745, 119.2965, "Asia/Shanghai");
+        app.apply_location(home);
+
+        assert_eq!(app.config.cities.len(), 5, "one row added, none lost");
+        assert_eq!(app.config.cities[0].name, "Fuzhou");
+        assert_eq!(app.config.active, 0);
+        assert_eq!(app.data.len(), app.config.cities.len());
+        assert_eq!(app.errors.len(), app.config.cities.len());
+        assert_eq!(app.loading.len(), app.config.cities.len());
+        // Demo mode refills synchronously, so the first frame has data.
+        assert!(app.active().is_some());
+        assert!(app.data.iter().all(|d| d.is_some()));
+    }
+
+    #[test]
+    fn stale_fetch_answers_do_not_land_on_a_moved_list() {
+        let mut app = App::new(demo_config());
+        app.data[0] = None;
+        app.loading[0] = true;
+        app.pending_fetches = 1;
+        app.fetch_epoch = 4;
+
+        let city = app.config.cities[0].clone();
+        let data = api::fetch(&city, ProviderId::Demo, app.config.air_provider).expect("demo data");
+        app.tx
+            .send(BgMsg::CityData {
+                epoch: 3,
+                idx: 0,
+                result: Ok(data),
+            })
+            .expect("receiver alive");
+        app.drain();
+        assert!(app.data[0].is_none(), "an old answer must not be stored");
+        assert_eq!(app.pending_fetches, 1, "nor counted as the new query");
+        assert!(app.loading[0]);
+
+        let city = app.config.cities[0].clone();
+        let data = api::fetch(&city, ProviderId::Demo, app.config.air_provider).expect("demo data");
+        app.tx
+            .send(BgMsg::CityData {
+                epoch: 4,
+                idx: 0,
+                result: Ok(data),
+            })
+            .expect("receiver alive");
+        app.drain();
+        assert!(app.data[0].is_some());
+        assert_eq!(app.pending_fetches, 0);
+        assert!(!app.loading[0]);
+    }
 
     #[test]
     fn presentation_cycles_real_views_only() {

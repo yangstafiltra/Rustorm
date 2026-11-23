@@ -114,7 +114,8 @@ Demo data at 120×40:
   day also slides the seven-day marker.
 - Runtime language switch between English and Simplified Chinese.
 - Multiple cities with independent time zones, a city board, an add-city
-  search that marks cities you already saved, and IP-based geolocation.
+  search that marks cities you already saved, and one-shot IP-based
+  geolocation on first launch.
 - Configurable weather and air-quality providers, units, refresh interval,
   presentation speed, and details-readout rotation; animations can be toggled.
 - Cached data per city/provider. If a refresh fails, the last snapshot stays on
@@ -140,6 +141,15 @@ For a first run without network access:
 ```sh
 ./target/release/rustorm --demo
 ```
+
+On the first interactive launch, RUSTORM resolves your approximate location
+through ipwho.is before the first frame and puts that city in the first slot,
+so the opening page is your own weather. The lookup is one-shot: if it fails,
+the failure is remembered and later launches start immediately with the
+built-in cities (`g` still retries manually). After a successful lookup, later
+launches keep whichever city you selected last; the located city stays at the
+top of the list. `--city`, `--demo`, and `--provider demo` runs skip the
+automatic lookup.
 
 Recommended terminal size is 120×40. 80×24 is supported, and the NOW column
 narrows below 94 columns wide without dropping any of its seven readings.
@@ -181,7 +191,7 @@ screen when one is available.
 | `Shift+1`–`Shift+9` / `Shift+0` | Jump to stages 11–20 (`PRESS`, `WEEK`) |
 | `Alt+,` / `Alt+.` | Previous / next saved city |
 | `Alt+1`–`Alt+7` | Jump to a saved city |
-| `g` | Geolocate by IP |
+| `g` | Geolocate by IP and move that city to the first slot |
 | `s` | Settings |
 | `l` | Toggle English / 中文 |
 | `u` | Toggle metric / imperial |
@@ -216,8 +226,9 @@ The default forecast provider is Open-Meteo; the air-quality provider can be
 set to Open-Meteo or turned off independently. AQI is shown on the US EPA
 scale. Model values can differ from local agency bulletins.
 
-RUSTORM sends only the selected city coordinates (or your IP, when you press
-`g`) to these services. It has no telemetry and no account system.
+RUSTORM sends only the selected city coordinates (and, on the first launch or
+when you press `g`, your IP) to these services. It has no telemetry and no
+account system.
 
 ## Configuration and cache
 

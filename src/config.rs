@@ -30,6 +30,16 @@ pub struct Config {
     pub details_rotate_secs: u64,
     #[serde(default)]
     pub ascii: bool,
+    /// Whether `g` has already placed the device's own location at the top of
+    /// the city list. A fresh install starts false, so the first launch can
+    /// resolve it before the first frame without the user hunting for `g`.
+    #[serde(default)]
+    pub located: bool,
+    /// Whether this config came from a file we may safely write back. Set by
+    /// `load`; never serialized. A parse error keeps it false so an automatic
+    /// location lookup cannot clobber a hand-edited file.
+    #[serde(skip)]
+    pub may_save: bool,
     #[serde(default = "default_cities")]
     pub cities: Vec<City>,
 }
@@ -72,6 +82,8 @@ impl Default for Config {
             presentation_secs: 8,
             details_rotate_secs: 15,
             ascii: false,
+            located: false,
+            may_save: false,
             cities: default_cities(),
         }
     }
@@ -102,6 +114,7 @@ impl Config {
         cfg.refresh_minutes = cfg.refresh_minutes.clamp(1, 120);
         cfg.presentation_secs = cfg.presentation_secs.clamp(2, 60);
         cfg.details_rotate_secs = cfg.details_rotate_secs.clamp(3, 300);
+        cfg.may_save = may_save;
         if may_save {
             let _ = cfg.save();
         }
@@ -181,6 +194,28 @@ impl Config {
         }
         self.cities.push(city);
         self.cities.len() - 1
+    }
+
+    /// True when `g` has never resolved the device's own location.
+    pub fn needs_location(&self) -> bool {
+        !self.located
+    }
+
+    /// Put the device's own location first and make it active. A city that is
+    /// already in the list is moved rather than duplicated, so a repeated `g`
+    /// cannot leave two "MY LOCATION" rows behind.
+    pub fn place_home_city(&mut self, city: City) -> usize {
+        let idx = match self.city_index(&city) {
+            Some(pos) => {
+                self.cities.remove(pos);
+                0
+            }
+            None => 0,
+        };
+        self.cities.insert(idx, city);
+        self.located = true;
+        self.active = idx;
+        idx
     }
 }
 
@@ -275,6 +310,56 @@ mod tests {
         ));
         assert_eq!(idx, 0);
         assert_eq!(cfg.cities.len(), before);
+    }
+
+    #[test]
+    fn home_city_is_placed_first_once() {
+        let mut cfg = Config::default();
+        assert!(cfg.needs_location(), "a fresh install has never located");
+
+        let home = City::new("Fuzhou", "CN", 26.0745, 119.2965, "Asia/Shanghai");
+        let idx = cfg.place_home_city(home.clone());
+        assert_eq!(idx, 0);
+        assert_eq!(cfg.active, 0);
+        assert_eq!(cfg.cities[0].name, "Fuzhou");
+        assert!(cfg.located);
+        assert!(!cfg.needs_location());
+
+        // A second lookup only moves the row: names are not identity, so the
+        // same coordinates must not be added twice.
+        let before = cfg.cities.len();
+        let idx = cfg.place_home_city(City::new(
+            "Fuzhou City",
+            "CN",
+            26.0745,
+            119.2965,
+            "Asia/Shanghai",
+        ));
+        assert_eq!(idx, 0);
+        assert_eq!(cfg.cities.len(), before);
+        assert_eq!(cfg.cities[0].name, "Fuzhou City");
+    }
+
+    #[test]
+    fn located_flag_survives_a_save_but_save_capability_does_not() {
+        let cfg = Config {
+            located: true,
+            may_save: true,
+            ..Config::default()
+        };
+        let text = toml::to_string_pretty(&cfg.disk_copy()).expect("serialize config");
+        assert!(text.contains("located = true"), "the flag must persist");
+        assert!(
+            !text.contains("may_save"),
+            "runtime capability is not config"
+        );
+    }
+
+    #[test]
+    fn located_flag_defaults_to_false_for_older_configs() {
+        let toml = "active = 2\nunits = \"metric\"\nlang = \"en\"\n";
+        let cfg: Config = toml::from_str(toml).expect("legacy config still parses");
+        assert!(!cfg.located, "upgrading should still trigger the lookup");
     }
 
     #[test]

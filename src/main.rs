@@ -159,6 +159,17 @@ fn main() -> Result<()> {
         );
     }
 
+    // First launch: resolve the device location before the first frame, so the
+    // opening page is the user's own weather. A saved city, demo data, or an
+    // explicit provider choice means the user already said where they are.
+    if config.needs_location()
+        && args.city.is_none()
+        && !args.demo
+        && config.provider != ProviderId::Demo
+    {
+        locate_first_run(&mut config);
+    }
+
     enable_raw_mode()?;
     let mut out = stdout();
     execute!(out, EnterAlternateScreen, EnableMouseCapture)?;
@@ -181,6 +192,32 @@ fn main() -> Result<()> {
     let result = run(&mut terminal, &mut app);
     restore(&mut terminal)?;
     result
+}
+
+/// Resolve the device's own location before the first interactive frame.
+///
+/// The lookup is one-shot by design: success moves the city to the top and
+/// failure is remembered as well, so an offline machine waits five seconds
+/// once instead of on every start. Both paths only write a config that
+/// `Config::load` considered safe to rewrite.
+fn locate_first_run(config: &mut Config) {
+    use std::sync::mpsc;
+
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(api::geolocate());
+    });
+    match rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(Ok(city)) => {
+            config.place_home_city(city);
+        }
+        Ok(Err(_)) | Err(_) => {
+            config.located = true;
+        }
+    }
+    if config.may_save {
+        let _ = config.save();
+    }
 }
 
 fn wait_for_data(app: &mut App) {
