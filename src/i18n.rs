@@ -263,7 +263,7 @@ pub fn t(lang: Lang, key: &'static str) -> &'static str {
         "PREV/NEXT STAGE" => "上/下一个舞台",
         "PICK STAGE" => "直接选舞台",
         "PICK STAGE 1–10" => "直接选舞台 1–10",
-        "PICK STAGE 11–20" => "直接选舞台 11–20",
+        "PICK STAGE 11–12" => "直接选舞台 11–12",
         "PICK CITY" => "直接选城市",
         "PREV/NEXT DAY" => "上/下一天",
         "HOUR CURSOR" => "小时游标",

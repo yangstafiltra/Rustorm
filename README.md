@@ -189,7 +189,7 @@ screen when one is available.
 | `,` / `.` | Previous / next stage |
 | `Tab` / `Ctrl+Tab` | Next / previous stage (reaches `VIS`, `PRESS`, `WEEK`) |
 | `1`–`9` / `0` | Jump to the first ten stages (`DETAILS` … `VIS`) |
-| `Shift+1`–`Shift+9` / `Shift+0` | Jump to stages 11–20 (`PRESS`, `WEEK`) |
+| `-` / `=` | Jump to the last two stages (`PRESS`, `WEEK`) |
 | `Alt+,` / `Alt+.` | Previous / next saved city |
 | `Alt+1`–`Alt+7` | Jump to a saved city |
 | `g` | Geolocate by IP and move that city to the first slot |

@@ -3834,7 +3834,7 @@ fn draw_help(f: &mut Frame, app: &App, area: Rect, colors: Palette) {
         ("P", t(lang, "PROVIDER")),
         ("Tab / Ctrl+Tab", t(lang, "STAGE NEXT/PREV")),
         ("1 – 9 / 0", t(lang, "PICK STAGE 1–10")),
-        ("Shift+1–9/0", t(lang, "PICK STAGE 11–20")),
+        ("- / =", t(lang, "PICK STAGE 11–12")),
         ("Alt + 1 – 7", t(lang, "PICK CITY")),
         ("p", t(lang, "PRESENT")),
         ("← / →", t(lang, "PREV/NEXT DAY")),

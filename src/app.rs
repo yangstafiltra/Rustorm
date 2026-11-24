@@ -632,7 +632,7 @@ impl App {
             KeyCode::Char('g') => self.start_geo(),
             KeyCode::Char('?') => self.overlay = Overlay::Help,
             KeyCode::Char(c) => {
-                if let Some(stage) = stage_for_digit(c, key.modifiers) {
+                if let Some(stage) = stage_for_key(c) {
                     self.set_stage(stage);
                 }
             }
@@ -1124,32 +1124,17 @@ fn presentation_next(stage: Stage) -> Stage {
     }
 }
 
-/// Number-row shortcut: `1`–`9`, `0` pick the first ten tabs, and their
-/// shifted forms pick the next ten. Terminals disagree about whether Shift+1
-/// arrives as `1` with SHIFT or as `!`, so accept both spellings.
-fn stage_for_digit(c: char, modifiers: KeyModifiers) -> Option<Stage> {
-    let shifted = modifiers.contains(KeyModifiers::SHIFT);
+/// Number-row shortcut. The twelve tabs run straight across the keyboard:
+/// `1`–`9`, `0`, `-`, `=`. Accept the shifted spellings of the last two as
+/// well, because terminals disagree about how Shift is reported. Digits are
+/// matched regardless of modifiers so layouts that need Shift for a number
+/// still land on that number, not on a bank of hidden stages.
+fn stage_for_key(c: char) -> Option<Stage> {
     let slot = match c {
-        '0'..='9' => {
-            let digit = c as usize - '0' as usize;
-            if shifted {
-                if digit == 0 { 19 } else { 9 + digit }
-            } else if digit == 0 {
-                9
-            } else {
-                digit - 1
-            }
-        }
-        '!' => 10,
-        '@' => 11,
-        '#' => 12,
-        '$' => 13,
-        '%' => 14,
-        '^' => 15,
-        '&' => 16,
-        '*' => 17,
-        '(' => 18,
-        ')' => 19,
+        '1'..='9' => c as usize - '1' as usize,
+        '0' => 9,
+        '-' | '_' => 10,
+        '=' | '+' => 11,
         _ => return None,
     };
     Stage::ALL.get(slot).copied()
@@ -1403,7 +1388,7 @@ mod tests {
     }
 
     #[test]
-    fn number_row_covers_two_banks_of_tabs() {
+    fn number_row_covers_every_tab() {
         let mut app = App::new(Config {
             provider: ProviderId::Demo,
             ..Config::default()
@@ -1413,14 +1398,20 @@ mod tests {
         assert_eq!(app.stage, Stage::Vis);
         app.on_key(key('9', KeyModifiers::NONE));
         assert_eq!(app.stage, Stage::Uv);
-        app.on_key(key('1', KeyModifiers::SHIFT));
+        app.on_key(key('-', KeyModifiers::NONE));
         assert_eq!(app.stage, Stage::Press);
-        app.on_key(key('2', KeyModifiers::SHIFT));
+        app.on_key(key('=', KeyModifiers::NONE));
         assert_eq!(app.stage, Stage::Week);
-        // Many terminals deliver Shift+1 as the punctuation the layout puts
-        // there, without a separate SHIFT flag. Treat it the same way.
-        app.on_key(key('!', KeyModifiers::NONE));
+        // The shifted spellings of the last two keys must land on the same
+        // tabs, however the terminal reports them.
+        app.on_key(key('_', KeyModifiers::NONE));
         assert_eq!(app.stage, Stage::Press);
+        app.on_key(key('+', KeyModifiers::NONE));
+        assert_eq!(app.stage, Stage::Week);
+        // A layout that needs Shift to type a digit still selects that digit's
+        // tab instead of the old hidden second bank.
+        app.on_key(key('1', KeyModifiers::SHIFT));
+        assert_eq!(app.stage, Stage::Details);
     }
 
     #[test]
