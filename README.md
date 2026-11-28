@@ -8,7 +8,7 @@
 
 ---
 
-
+https://github.com/user-attachments/assets/287f31b7-b903-49cd-978a-d7f9e5c5a145
 
 
 ## English
@@ -420,6 +420,10 @@ cargo run --quiet -- --demo --dump --stage press --view numbers --width 120 --he
 cargo run --quiet -- --demo --dump --overlay help --width 80 --height 24
 cargo run --quiet -- --demo --dump --day 3 --reveal 0.5 --width 120 --height 40
 ```
+
+https://github.com/user-attachments/assets/7be7b1b6-5ab3-4eb6-a351-d8a993b2c9ad
+
+
 
 ### 许可证
 
