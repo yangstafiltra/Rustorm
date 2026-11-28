@@ -199,7 +199,7 @@ screen when one is available.
 | `1`–`9` / `0` | Jump to the first ten stages (`DETAILS` … `VIS`) |
 | `-` / `=` | Jump to the last two stages (`PRESS`, `WEEK`) |
 | `Alt+,` / `Alt+.` | Previous / next saved city |
-| `Alt+1`–`Alt+7` | Jump to a saved city |
+| `Alt+1`–`Alt+9` | Jump to a saved city (up to nine) |
 | `g` | Geolocate by IP and move that city to the first slot |
 | `s` | Settings |
 | `l` | Toggle English / 中文 |
@@ -213,7 +213,6 @@ screen when one is available.
 | `a` | Toggle animations (inside the city board: add a city) |
 | `d` | Switch to demo data |
 | `?` | Help |
-| `Ctrl-C` | Quit from anywhere |
 
 In overlays: `↑`/`↓` select, `Enter` confirm, `Esc` close. The add-city screen
 searches Open-Meteo's geocoder as soon as you press `Enter`, lists five matches
@@ -343,8 +342,9 @@ RUSTORM 是全屏终端界面：大幅的「此刻」面板、逐小时曲线舞
   `VIS`（能见度）、`PRESS`（气压）和 `WEEK`（周曲线）。「详情」是默认页：两列
   带标签的数据把空气质量、PM2.5、体感、风与阵风，和日照、月相、紫外线、
   能见度、气压并排放在一起。下方是实时舞台预览，每 15 秒（可在设置中调整）
-  轮播同一个舞台的完整曲线与坐标轴、带天气标签的小时带、游标读数和进度条。
-  每次轮播曲线都从左侧重新生长，标签、读数和小时带原地替换。
+  轮播其余舞台的同一组内容：完整曲线与坐标轴、带天气标签的小时带、游标读数，
+  以及独立舞台页上的时间拖动条。每次轮播曲线都从左侧重新生长，标签、读数
+  和小时带原地替换。
   「周曲线」显示的是七日温度曲线和每日读数。面板较矮时预览会退回全天数字
   带：游标所在小时高亮，越远的小时越淡。
 - 除「详情」外每个舞台都有第二页，用 `i` 或 `v` 切换。它是独立的数据整页，
@@ -436,10 +436,10 @@ provider，所以 `--demo` 启动不会让后续启动变成假数据。
 | `m` | 城市板（在其中按 `a` 或 `c` 也会打开添加城市搜索） |
 | `,` / `.` | 上一个 / 下一个舞台 |
 | `Tab` / `Ctrl+Tab` | 下一个 / 上一个舞台（可到达「能见度」「气压」「周曲线」） |
-| `1`–`9` / `0` | 直接跳到前十个舞台（`DETAILS` … `VIS`） |
-| `-` / `=` | 直接跳到后两个舞台（`PRESS`、`WEEK`） |
+| `1`–`9` / `0` | 直接跳到前十个舞台（详情 … 能见度） |
+| `-` / `=` | 直接跳到后两个舞台（气压、周曲线） |
 | `Alt+,` / `Alt+.` | 上一个 / 下一个已保存城市 |
-| `Alt+1`–`Alt+7` | 跳到第 N 个已保存城市 |
+| `Alt+1`–`Alt+9` | 跳到对应的已保存城市（最多九个） |
 | `g` | 通过 IP 定位并把该城市移到第一位 |
 | `s` | 设置 |
 | `l` | 切换英文 / 中文 |
@@ -453,7 +453,6 @@ provider，所以 `--demo` 启动不会让后续启动变成假数据。
 | `a` | 开关动画（城市板内为添加城市） |
 | `d` | 切换到演示数据 |
 | `?` | 帮助 |
-| `Ctrl-C` | 从任意界面退出 |
 
 在浮层中：`↑`/`↓` 选择，`Enter` 确认，`Esc` 关闭。添加城市界面在你按
 `Enter` 后立即搜索 Open-Meteo 的地理编码器，列出五条带坐标和时区的结果，
