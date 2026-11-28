@@ -5,6 +5,7 @@
 **中文:** 用 Rust 编写的终端七日气象站。
 
 >  **注意：** 代码由**AI**编写
+
 >  **Note: **  The code was written by **AI**
 
 [Jump to English](#english) · [跳到中文](#中文)
