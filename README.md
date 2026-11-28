@@ -4,11 +4,14 @@
 
 **中文:** 用 Rust 编写的终端七日气象站。
 
+>  **注意：** 代码由**AI**编写
+>  **Note: **  The code was written by **AI**
+
 [Jump to English](#english) · [跳到中文](#中文)
 
 ---
 
-https://github.com/user-attachments/assets/287f31b7-b903-49cd-978a-d7f9e5c5a145
+https://github.com/user-attachments/assets/0f6092e0-6907-44ad-9530-e271e3dcafb3
 
 
 ## English
